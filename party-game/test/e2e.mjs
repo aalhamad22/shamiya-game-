@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { start } from './dev-server.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || mkdtempSync(tmpdir() + '/shots-');
-const s = await start(0), b = await chromium.launch(), errors = [];
+const s = process.env.BASE_URL ? { url: process.env.BASE_URL, async stop() {} } : await start(0);
+const PW = process.env.ADMIN_PASSWORD || 'test';
+const b = await chromium.launch(), errors = [];
 const watch = (p, n) => { p.on('pageerror', (e) => errors.push(n + ': ' + e.message)); return p; };
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
 try {
@@ -17,7 +19,7 @@ try {
 
   const desk = await b.newContext({ viewport: { width: 1440, height: 810 }, acceptDownloads: false });
   const admin = watch(await desk.newPage(), 'admin'); admin.on('dialog', (d) => d.accept());
-  await admin.goto(s.url + '/admin'); await admin.fill('#pw', 'test'); await admin.click('text=Sign in');
+  await admin.goto(s.url + '/admin'); await admin.fill('#pw', PW); await admin.click('text=Sign in');
   const link = await admin.inputValue('[aria-label="Link for friends"]');
 
   // friend on a plane
@@ -66,7 +68,7 @@ try {
   for (const t of ['Istanbul', 'London', 'Tbilisi', 'Bali']) await phones[0].click(`.ans:has-text("${t}")`);
   for (const t of ['London', 'Istanbul', 'Tbilisi', 'Bali']) await phones[1].click(`.ans:has-text("${t}")`);
   await shot(phones[0], 'phone-sort'); await phones[0].click('text=Send my order'); await phones[1].click('text=Send my order');
-  await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
+  await host.waitForSelector('text=2 of 3 answered'); await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
   await host.click('#go'); await host.waitForSelector('.board'); await host.click('#go');
   // video opens answers by itself when it ends
   await host.waitForSelector('video'); await phones[0].waitForSelector('.ans', { timeout: 25000 }); await shot(host, 'host-video');

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID as id } from 'node:crypto';
 import { start } from './dev-server.mjs';
 
-const s = await start(0);
+const s = process.env.BASE_URL ? { url: process.env.BASE_URL, async stop() {} } : await start(0);
+const PW = process.env.ADMIN_PASSWORD || 'test';
 let token = '', key = '';
 const call = async (method, path, body, h = {}) => {
   const raw = body instanceof Uint8Array;
@@ -16,7 +17,7 @@ try {
   assert.equal((await call('POST', 'login', { password: 'nope' })).status, 401);
   assert.equal((await call('GET', 'questions')).status, 401);
   assert.equal((await call('GET', 'questions', undefined, { 'x-admin': '9999999999999.abc' })).status, 401);
-  token = (await call('POST', 'login', { password: 'test' })).data.token;
+  token = (await call('POST', 'login', { password: PW })).data.token;
   key = (await call('GET', 'friend-key', undefined, A())).data.key;
   assert.equal((await call('GET', 'questions', undefined, F())).status, 401, 'friends cannot read questions');
   assert.equal((await call('GET', 'friend-key', undefined, F())).status, 401);
