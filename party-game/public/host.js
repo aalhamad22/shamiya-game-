@@ -122,5 +122,5 @@ function reveal() {
 function board() {
   const end = v.phase === 'end';
   frame(el('div', { style: 'display:contents' }, el('h1.qtext', {}, end ? 'Final result' : 'Scores'),
-    el('ol.board', {}, v.players.slice(0, 8).map((p) => el('li.pop', {}, el('span', {}, String(p.rank)), say('span', p.name), el('span.plus', {}, !end && p.gained ? `+${p.gained}` : ''), el('span', {}, String(p.score)))))), end ? '' : btn('Next question', 'next'));
+    el('ol.board', {}, v.players.slice(0, 8).map((p) => el('li.pop', {}, el('span', {}, String(p.rank)), el('span', {}, say('bdi', p.name), !end && p.streak >= 3 && el('span.hot', {}, `${p.streak} in a row`)), el('span.plus', {}, !end && p.gained ? `+${p.gained}` : ''), el('span', {}, String(p.score)))))), end ? '' : btn('Next question', 'next'));
 }

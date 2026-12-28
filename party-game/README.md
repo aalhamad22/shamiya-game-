@@ -11,6 +11,8 @@ A party quiz about your friends. The question, photo or video is on the big scre
 
 **Points:** a right answer earns 1000 if instant, sliding to 500 at the buzzer. Sort questions give part of that for each item in the right place.
 
+**Streak:** after 3 fully right answers in a row, each further right answer is worth 1.15x until the player misses one.
+
 ## Run and test
 
 ```bash

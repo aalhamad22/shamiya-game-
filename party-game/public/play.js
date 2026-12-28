@@ -58,7 +58,9 @@ function draw() {
 function result() {
   const r = view.result;
   const head = !r || r.none ? 'No answer' : r.share === 1 ? 'Correct!' : r.share > 0 ? 'Partly right' : 'Wrong';
-  const body = mid(el('h1.huge.pop', {}, head), el('p.huge', {}, `+${r?.points || 0}`), el('p.lead', {}, `You are ${view.rank} of ${view.of}`));
+  const body = mid(el('h1.huge.pop', {}, head), el('p.huge', {}, `+${r?.points || 0}`),
+    r?.bonus > 0 && el('p.lead', {}, `Includes +${r.bonus} streak bonus`),
+    r?.streak >= 3 && el('p.lead', { style: 'font-weight:700' }, `${r.streak} right in a row. ${r.bonus > 0 ? 'Keep going!' : 'Your next right answer is worth 1.15x'}`), el('p.lead', {}, `You are ${view.rank} of ${view.of}`));
   page(bar(), body);
 }
 const waiting = () => page(bar(), mid(el('h1.huge.pop', {}, 'Answer in'), el('p.lead', {}, 'Waiting for the others.')));

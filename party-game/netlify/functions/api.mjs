@@ -126,6 +126,13 @@ export function score(q, answer, elapsed) {
   const t = Math.min(1, Math.max(0, elapsed / (q.seconds * 1000)));
   return { share, points: Math.round(share * (1000 - 500 * t)) };
 }
+// After 3 fully right answers in a row, each further right one is worth 1.15x, until a miss.
+export const STREAK = 3, BONUS = 1.15;
+export function withStreak(r, before) {
+  if (r.share !== 1) return { ...r, streak: 0, bonus: 0 };
+  const points = before >= STREAK ? Math.round(r.points * BONUS) : r.points;
+  return { ...r, points, bonus: points - r.points, streak: before + 1 };
+}
 function validAnswer(q, a) {
   const n = q.options.length;
   const ok = (v) => Number.isInteger(v) && v >= 0 && v < n;
@@ -173,7 +180,7 @@ async function hostView(code) {
   const revealed = ['reveal', 'board', 'end'].includes(state.phase);
   const view = {
     now: Date.now(), code, phase: state.phase, q: state.q, total: state.total, openAt: state.openAt,
-    players: ranking(players, state.scores).map(({ pid, ...r }) => ({ ...r, gained: state.last?.[pid]?.points || 0 })),
+    players: ranking(players, state.scores).map(({ pid, ...r }) => ({ ...r, gained: state.last?.[pid]?.points || 0, streak: state.streaks?.[pid] || 0 })),
     question: q && { ...q, correct: revealed ? q.correct : undefined, story: revealed ? q.story : undefined, by: revealed ? q.by : undefined },
     tally: state.tally, winners: state.winners,
   };
@@ -232,11 +239,13 @@ async function act(code, b) {
     const q = await currentQ(code, state);
     const ans = await readAnswers(code, state.q, players);
     state.last = {};
+    state.streaks ||= {};
     state.tally = q.options.map(() => 0);
     const right = [];
     for (const { p, a } of ans) {
-      if (!a) { state.last[p.pid] = { points: 0, share: 0, none: true }; continue; }
-      const r = score(q, a.answer, a.elapsed);
+      if (!a) { state.streaks[p.pid] = 0; state.last[p.pid] = { points: 0, share: 0, none: true }; continue; }
+      const r = withStreak(score(q, a.answer, a.elapsed), state.streaks[p.pid] || 0);
+      state.streaks[p.pid] = r.streak;
       state.last[p.pid] = r;
       state.scores[p.pid] = (state.scores[p.pid] || 0) + r.points;
       if (q.type !== 'sort') state.tally[a.answer]++;
