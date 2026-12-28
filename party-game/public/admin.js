@@ -1,0 +1,60 @@
+import { $, el, say, api, store, TYPE_NAMES, mediaUrl } from './common.js';
+import { questionForm } from './form.js';
+import { send } from './outbox.js';
+
+const app = $('#app');
+let qs = [], key = '', filter = 'all', editing = null, msg = '';
+const guard = (e) => { if (e.status === 401) { store.set('admin', null); login(e.message); } else { msg = e.message; draw(); } };
+
+function login(note = '') {
+  const p = el('input', { id: 'pw', type: 'password', autocomplete: 'current-password' }), err = el('p.err', { role: 'alert' }, note);
+  app.replaceChildren(el('div.sadu'), el('div.wrap', { style: 'max-width:420px' }, el('form.card', { async onsubmit(e) {
+    e.preventDefault();
+    try { store.set('admin', (await api('POST', 'login', { password: p.value })).token); const to = new URLSearchParams(location.search).get('to'); if (to === 'host') location.href = '/host'; else load(); } catch (x) { err.textContent = x.message; }
+  } }, el('h1', {}, 'Back end'), el('label', { htmlFor: 'pw' }, 'Password'), p, err, el('button.main', {}, 'Sign in'))));
+}
+async function load() {
+  if (!store.get('admin')) return login();
+  try { [{ questions: qs }, { key }] = await Promise.all([api('GET', 'questions'), api('GET', 'friend-key')]); draw(); } catch (e) { guard(e); }
+}
+const save = async (q) => { await send(q); editing = null; msg = ''; await load(); };
+function answerText(q) {
+  if (q.type === 'sort') return q.options.join(' → ');
+  return q.options[q.correct];
+}
+function item(q) {
+  const m = q.media && el('div', { style: 'min-width:0' }, el('button.plain', { onclick() {
+    this.disabled = true; this.textContent = 'Loading…';
+    mediaUrl(q.media).then((src) => this.replaceWith(q.media.kind === 'image' ? el('img.preview', { src, alt: 'Attached photo' }) : el('video.preview', { src, controls: true, playsInline: true })), (e) => { this.textContent = e.message; });
+  } }, q.media.kind === 'image' ? 'Show photo' : 'Show video'));
+  return el('article.card', {},
+    el('div', {}, say('h3', q.text), el('p.muted', {}, [TYPE_NAMES[q.type], `${q.seconds}s`, q.by && `by ${q.by}`, q.playedAt && 'played'].filter(Boolean).join(' · '))), m,
+    say('p', answerText(q)), q.story && say('p.muted', q.story),
+    el('div.row', {}, q.status === 'pending' && el('button.main', { onclick() { this.disabled = true; save(q).catch(guard); } }, 'Approve'),
+      el('button.plain', { onclick() { editing = q; draw(); scrollTo(0, 0); } }, 'Edit'),
+      el('button.plain', { async onclick() { if (!confirm('Delete this question for good?')) return; this.disabled = true; try { await api('DELETE', 'questions/' + q.id); load(); } catch (e) { guard(e); } } }, 'Delete')));
+}
+function draw() {
+  const pending = qs.filter((q) => q.status === 'pending');
+  const ready = qs.filter((q) => q.status === 'approved' && !q.playedAt), played = qs.filter((q) => q.status === 'approved' && q.playedAt);
+  const lists = { all: qs, pending, ready, played };
+  const url = `${location.origin}/add?k=${key}`;
+  app.replaceChildren(el('div.sadu'), el('div.wrap', {},
+    el('div.row.between', {}, el('h1', {}, 'Back end'), el('div.row', {}, el('a.btn', { href: '/host' }, 'Start a game'), el('button.plain', { onclick() { store.set('admin', null); login(); } }, 'Sign out'))),
+    el('p.err', { role: 'alert' }, msg),
+    editing ? questionForm({ q: editing === 'new' ? null : editing, by: store.get('byName') || '', saveLabel: editing.status === 'pending' ? 'Save and approve' : 'Save question', onSave: save, onCancel() { editing = null; draw(); } })
+      : el('button.main', { onclick() { editing = 'new'; draw(); } }, 'Add a question'),
+    el('section.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Let friends add questions'),
+      el('p.muted', {}, 'Anyone with this link can add questions, but cannot see any. Theirs wait here for your approval.'),
+      el('input', { readOnly: true, value: url, 'aria-label': 'Link for friends', onfocus() { this.select(); } }),
+      el('div.row', {}, el('button', { async onclick() {
+        if (navigator.share) return navigator.share({ title: 'Add a question to our game', url }).catch(() => {});
+        await navigator.clipboard.writeText(url); this.textContent = 'Copied';
+      } }, navigator.share ? 'Share link' : 'Copy link'),
+      el('a.btn.plain', { href: '/add' }, 'Open the offline page'),
+      el('button.plain', { async onclick() { if (!confirm('Make a new link? The old one stops working for everyone.')) return; try { ({ key } = await api('POST', 'friend-key', {})); draw(); } catch (e) { guard(e); } } }, 'Replace link'))),
+    el('div.row', { role: 'group', 'aria-label': 'Filter questions' }, Object.entries({ all: 'All', pending: 'To approve', ready: 'Ready', played: 'Played' }).map(([k, t]) =>
+      el('button', { className: filter === k ? 'main' : 'plain', 'aria-pressed': String(filter === k), onclick() { filter = k; draw(); } }, `${t} ${lists[k].length}`))),
+    lists[filter].length ? lists[filter].map(item) : el('p.muted', {}, 'No questions here yet.')));
+}
+load();

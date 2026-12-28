@@ -1,0 +1,16 @@
+{
+  "name": "shamiya-party-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node test/dev-server.mjs",
+    "test": "node test/api.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  },
+  "devDependencies": {
+    "@fontsource-variable/alexandria": "^6.0.1",
+    "qrcode-generator": "^2.0.4"
+  }
+}

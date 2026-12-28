@@ -1,0 +1,78 @@
+// Browser run-through. Usage: node test/e2e.mjs [folder for screenshots]
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync, readdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { start } from './dev-server.mjs';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2] || mkdtempSync(tmpdir() + '/shots-');
+const s = await start(0), b = await chromium.launch(), errors = [];
+const watch = (p, n) => { p.on('pageerror', (e) => errors.push(n + ': ' + e.message)); return p; };
+const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
+try {
+  // a sample photo and video
+  const rec = await b.newContext({ recordVideo: { dir: out, size: { width: 320, height: 180 } }, viewport: { width: 640, height: 900 } });
+  const rp = await rec.newPage(); await rp.setContent('<body style="background:linear-gradient(teal,orange);font:120px sans-serif">😀'); await rp.waitForTimeout(1500); await rp.screenshot({ path: out + '/photo-src.png' }); await rec.close();
+  const video = { name: 'v.webm', mimeType: 'video/webm', buffer: readFileSync(`${out}/${readdirSync(out).find((f) => f.endsWith('.webm'))}`) };
+
+  const desk = await b.newContext({ viewport: { width: 1440, height: 810 }, acceptDownloads: false });
+  const admin = watch(await desk.newPage(), 'admin'); admin.on('dialog', (d) => d.accept());
+  await admin.goto(s.url + '/admin'); await admin.fill('#pw', 'test'); await admin.click('text=Sign in');
+  const link = await admin.inputValue('[aria-label="Link for friends"]');
+
+  // friend on a plane
+  const fc = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined });
+  const f = watch(await fc.newPage(), 'friend');
+  await f.goto(link); await f.evaluate(() => navigator.serviceWorker.ready); await f.waitForTimeout(500);
+  await fc.setOffline(true); await f.goto(link);
+  await f.fill('#f-text', 'من هذا الشخص في رحلة البحر؟'); await f.setInputFiles('input[type=file]', out + '/photo-src.png'); await f.waitForSelector('.preview');
+  for (const [i, t] of ['Bader', 'Fahad', 'Yousef', 'Nasser'].entries()) await f.locator('.opt input').nth(i).fill(t);
+  await f.locator('.mark').nth(2).click(); await f.fill('#f-story', 'He fell off the boat ten minutes later.'); await f.fill('#f-by', 'Sara');
+  await shot(f, 'add-phone'); await f.click('text=Save question'); await f.waitForSelector('text=Waiting for internet');
+  await f.click('label[for=t-sort]'); await f.fill('#f-text', 'Put these trips in order, oldest first');
+  for (const [i, t] of ['Istanbul', 'London', 'Tbilisi', 'Bali'].entries()) await f.locator('.opt input').nth(i).fill(t);
+  await f.click('text=Save question'); await f.waitForFunction(() => document.body.innerText.split('Waiting for internet').length === 3);
+  await f.reload(); assert.equal(await f.locator('text=Waiting for internet').count(), 2, 'survives reload offline');
+  await shot(f, 'add-offline');
+  await fc.setOffline(false); await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3);
+
+  // admin approves and adds a true/false with video
+  await admin.reload(); await admin.waitForSelector('text=To approve 2');
+  await admin.locator('text=Show photo').click(); await admin.waitForSelector('img.preview'); await shot(admin, 'admin');
+  for (let i = 0; i < 2; i++) { await admin.locator('button:text-is("Approve")').first().click(); await admin.waitForSelector(`text=To approve ${1 - i}`); }
+  await admin.click('text=Add a question'); await admin.click('label[for=t-tf]'); await admin.fill('#f-text', 'This video was filmed in Kuwait'); await admin.setInputFiles('input[type=file]', video); await admin.waitForSelector('video.preview');
+  await admin.click('text=Save question'); await admin.waitForSelector('text=Ready 3');
+
+  // game, in the order added
+  const host = watch(await desk.newPage(), 'host'); await host.goto(s.url + '/host');
+  await host.uncheck('input[type=checkbox] >> nth=0'); await host.click('text=Create game'); await host.waitForSelector('.code');
+  const code = await host.textContent('.code');
+  const phones = [];
+  for (const n of ['Aziz', 'نورة', 'Hamad']) {
+    const c = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined }), p = watch(await c.newPage(), n);
+    await p.goto(`${s.url}/?c=${code}`); await p.waitForSelector('#n'); if (n === 'Aziz') await shot(p, 'phone-join'); await p.fill('#n', n); await p.click('text=Join >> nth=-1'); await p.waitForSelector('text=You’re in'); phones.push(p);
+  }
+  await host.waitForSelector('text=3 joined'); await shot(host, 'host-lobby');
+  await host.click('text=Start'); await host.waitForSelector('.media img'); await phones[0].waitForSelector('text=Look at the big screen');
+  await phones[0].waitForSelector('.ans', { timeout: 15000 }); await host.waitForSelector('.tile'); await host.waitForTimeout(200);
+  await shot(phones[0], 'phone-choice'); await shot(host, 'host-open');
+  assert.ok(!(await phones[0].textContent('body')).includes('رحلة'), 'question hidden on phone');
+  await phones[0].click('text=Yousef'); await phones[1].reload(); await phones[1].waitForSelector('.ans'); await phones[1].click('text=Yousef'); await phones[2].click('text=Bader');
+  await host.waitForSelector('text=Fastest'); await host.waitForTimeout(500); await shot(host, 'host-reveal');
+  await phones[0].waitForSelector('text=Correct!'); await phones[2].waitForSelector('text=Wrong'); await shot(phones[0], 'phone-result');
+  await host.click('#go'); await host.waitForSelector('.board'); await host.waitForTimeout(400); await shot(host, 'host-board'); await host.click('#go');
+  // sort
+  await phones[0].waitForSelector('.ans', { timeout: 15000 });
+  for (const t of ['Istanbul', 'London', 'Tbilisi', 'Bali']) await phones[0].click(`.ans:has-text("${t}")`);
+  for (const t of ['London', 'Istanbul', 'Tbilisi', 'Bali']) await phones[1].click(`.ans:has-text("${t}")`);
+  await shot(phones[0], 'phone-sort'); await phones[0].click('text=Send my order'); await phones[1].click('text=Send my order');
+  await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
+  await host.click('#go'); await host.waitForSelector('.board'); await host.click('#go');
+  // video opens answers by itself when it ends
+  await host.waitForSelector('video'); await phones[0].waitForSelector('.ans', { timeout: 25000 }); await shot(host, 'host-video');
+  for (const p of phones) await p.click('text=True');
+  await host.click('#go'); await host.waitForSelector('text=Final result'); if (await host.locator('#go').count()) await host.click('#go'); await host.waitForSelector('text=New game'); await host.waitForTimeout(400); await shot(host, 'host-end');
+  await phones[0].waitForSelector('text=You won'); await shot(phones[0], 'phone-end');
+  assert.deepEqual(errors, []);
+  console.log('Browser run-through passed');
+} catch (e) { console.log('page errors:', errors); for (const c of b.contexts()) for (const [i, p] of c.pages().entries()) await p.screenshot({ path: `${out}/fail-${b.contexts().indexOf(c)}-${i}.png` }).catch(() => {}); throw e; } finally { await b.close(); await s.stop(); }
