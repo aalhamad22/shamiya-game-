@@ -90,6 +90,7 @@ async function allQuestions() {
   const qs = await Promise.all(blobs.map((b) => s.get(b.key, { type: 'json' })));
   return qs.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
 }
+const sameName = (n) => str(n, 40).replace(/\s+/g, ' ').toLowerCase();
 async function dropMedia(m) {
   if (!m) return;
   await Promise.all(Array.from({ length: m.chunks }, (_, i) => db('media').delete(`${m.id}/${i}`)));
@@ -267,6 +268,11 @@ async function route(req) {
     return { token: `${exp}.${sign('admin.' + exp)}` };
   }
   if (root === 'whoami') return { role: await needContributor(req) };
+  if (root === 'my-count') {
+    await needContributor(req);
+    const who = sameName(url.searchParams.get('by'));
+    return { count: who ? (await allQuestions()).filter((q) => sameName(q.by) === who).length : 0 };
+  }
   if (root === 'friend-key') {
     needAdmin(req);
     return { key: await friendKey(M === 'POST') };

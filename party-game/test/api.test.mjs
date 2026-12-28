@@ -32,6 +32,9 @@ try {
   const q1 = { id: id(), type: 'choice', text: 'من هذا؟', options: ['Ali', 'Omar', 'Sara'], correct: 1, seconds: 10, by: 'Sara', story: 'SECRETSTORY', media: { id: m, kind: 'image', mime: 'image/jpeg', chunks: 1 } };
   assert.equal((await call('POST', 'questions', { ...q1, by: ' ' }, F())).status, 400, 'friends must give a name');
   for (let i = 0; i < 2; i++) assert.equal((await call('POST', 'questions', q1, F())).status, 200);
+  const count = async (by, h) => (await call('GET', 'my-count?by=' + encodeURIComponent(by), undefined, h));
+  assert.equal((await count('Sara', {})).status, 401);
+  assert.deepEqual((await count(' sara ', F())).data, { count: 1 }); assert.equal((await count('Omar', F())).data.count, 0);
   let list = (await call('GET', 'questions', undefined, A())).data.questions;
   assert.equal(list.length, 1); assert.equal(list[0].status, 'pending');
   assert.equal((await call('POST', 'games', {}, A())).status, 400, 'pending questions are not played');

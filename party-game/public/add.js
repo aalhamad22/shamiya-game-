@@ -7,7 +7,7 @@ if (link) store.set('friendKey', link);
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
 
-const app = $('#app'), formBox = el('div'), listBox = el('div'), net = el('p.muted', { role: 'status' });
+const app = $('#app'), formBox = el('div'), listBox = el('div'), net = el('p.muted', { role: 'status' }), total = el('p', { role: 'status', style: 'font-size:1.3rem;font-weight:800' });
 let blocked = false;
 const admin = () => !!store.get('admin');
 
@@ -15,7 +15,7 @@ function draw() {
   if (!store.get('friendKey') && !admin()) return askKey();
   if (!store.get('byName')) return askName();
   app.replaceChildren(el('div.sadu'), el('div.wrap', {}, el('div.row.between', {}, el('h1', {}, 'Add a question'), admin() && el('a.btn.plain', { href: '/admin' }, 'Back end')),
-    el('div.row.between', {}, el('span', {}, 'Signed in as ', el('strong', { dir: 'auto' }, store.get('byName'))), el('button.plain', { onclick() { if (confirm('Change name? Anything you have typed but not saved will be lost.')) askName(store.get('byName')); } }, 'Change name')), net, formBox, listBox));
+    el('div.row.between', {}, el('span', {}, 'Signed in as ', el('strong', { dir: 'auto' }, store.get('byName'))), el('button.plain', { onclick() { if (confirm('Change name? Anything you have typed but not saved will be lost.')) askName(store.get('byName')); } }, 'Change name')), total, net, formBox, listBox));
   newForm(); sync();
 }
 // Everyone signs in with a name, so each question shows who asked it. Works offline too.
@@ -45,6 +45,16 @@ function newForm(note) {
   } }));
   if (note) formBox.prepend(el('p.card.pop', { role: 'status', style: 'margin-bottom:12px;font-weight:700' }, 'Saved. Add the next one.'));
 }
+// The total comes from the site, so it is right on any phone. Offline, show the last one we knew.
+async function drawTotal() {
+  const by = store.get('byName') || '', mark = 'count:' + by;
+  const show = async () => {
+    const n = +(store.get(mark) || 0), waiting = (await outbox.all()).filter((x) => !x.sentAt && x.by === by).length;
+    total.textContent = `You have added ${n} question${n === 1 ? '' : 's'}${waiting ? `, and ${waiting} waiting to send` : ''}`;
+  };
+  await show();
+  try { store.set(mark, String((await api('GET', 'my-count?by=' + encodeURIComponent(by))).count)); await show(); } catch { /* offline: keep the last total */ }
+}
 async function drawList(id, p) {
   const items = (await outbox.all()).sort((a, b) => b.savedAt - a.savedAt);
   const waiting = items.filter((x) => !x.sentAt).length;
@@ -59,6 +69,7 @@ async function drawList(id, p) {
 async function sync() {
   await drawList();
   if (blocked) return;
+  drawTotal();
   try { await outbox.flush(drawList); } catch (e) {
     if (e.status === 401) {
       if (admin()) { store.set('admin', null); if (store.get('friendKey')) return sync(); }
@@ -66,7 +77,7 @@ async function sync() {
       askKey('This link no longer works. Ask for a new one. Your unsent questions are safe on this device.');
     }
   }
-  drawList();
+  drawList(); drawTotal();
 }
 addEventListener('online', sync); addEventListener('offline', () => drawList());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

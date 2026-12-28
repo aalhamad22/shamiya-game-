@@ -37,11 +37,11 @@ try {
   for (const [i, t] of ['Istanbul', 'London', 'Tbilisi', 'Bali'].entries()) await f.locator('.opt input').nth(i).fill(t);
   await f.click('text=Save question'); await f.waitForFunction(() => document.body.innerText.split('Waiting for internet').length === 3);
   await f.reload(); assert.equal(await f.locator('text=Waiting for internet').count(), 2, 'survives reload offline');
-  await shot(f, 'add-offline');
-  await fc.setOffline(false); await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3);
+  await f.waitForSelector('text=You have added 0 questions, and 2 waiting to send'); await shot(f, 'add-offline');
+  await fc.setOffline(false); await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3); await f.waitForSelector('text=/^You have added 2 questions$/'); await f.evaluate(() => scrollTo(0, 0)); await shot(f, 'add-total');
 
   // admin approves and adds a true/false with video
-  await admin.reload(); await admin.waitForSelector('text=To approve 2'); assert.equal(await admin.locator('text=by Sara').count(), 2);
+  await admin.reload(); await admin.waitForSelector('text=To approve 2'); assert.equal(await admin.locator('text=by Sara').count(), 2); assert.match(await admin.textContent('section:has-text("added by each friend")'), /Sara2/);
   await admin.locator('text=Show photo').click(); await admin.waitForSelector('img.preview'); await shot(admin, 'admin');
   for (let i = 0; i < 2; i++) { await admin.locator('button:text-is("Approve")').first().click(); await admin.waitForSelector(`text=To approve ${1 - i}`); }
   await admin.click('text=Add a question'); await admin.click('label[for=t-tf]'); await admin.fill('#f-text', 'This video was filmed in Kuwait'); await admin.setInputFiles('input[type=file]', video); await admin.waitForSelector('video.preview');

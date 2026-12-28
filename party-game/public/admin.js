@@ -34,6 +34,15 @@ function item(q) {
       el('button.plain', { onclick() { editing = q; draw(); scrollTo(0, 0); } }, 'Edit'),
       el('button.plain', { async onclick() { if (!confirm('Delete this question for good?')) return; this.disabled = true; try { await api('DELETE', 'questions/' + q.id); load(); } catch (e) { guard(e); } } }, 'Delete')));
 }
+// How many questions each person has added, most first. "Sara" and "sara " count as one person.
+function tally() {
+  const m = new Map();
+  for (const q of qs) {
+    const k = (q.by || '').trim().replace(/\s+/g, ' ').toLowerCase(), t = m.get(k) || { name: q.by || 'No name', n: 0 };
+    t.n++; m.set(k, t);
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
 function draw() {
   const pending = qs.filter((q) => q.status === 'pending');
   const ready = qs.filter((q) => q.status === 'approved' && !q.playedAt), played = qs.filter((q) => q.status === 'approved' && q.playedAt);
@@ -53,6 +62,8 @@ function draw() {
       } }, navigator.share ? 'Share link' : 'Copy link'),
       el('a.btn.plain', { href: '/add' }, 'Open the offline page'),
       el('button.plain', { async onclick() { if (!confirm('Make a new link? The old one stops working for everyone.')) return; try { ({ key } = await api('POST', 'friend-key', {})); draw(); } catch (e) { guard(e); } } }, 'Replace link'))),
+    qs.length > 0 && el('section.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Questions added by each friend'),
+      tally().map((t) => el('div.row.between', {}, say('span', t.name), el('strong', {}, String(t.n))))),
     el('div.row', { role: 'group', 'aria-label': 'Filter questions' }, Object.entries({ all: 'All', pending: 'To approve', ready: 'Ready', played: 'Played' }).map(([k, t]) =>
       el('button', { className: filter === k ? 'main' : 'plain', 'aria-pressed': String(filter === k), onclick() { filter = k; draw(); } }, `${t} ${lists[k].length}`))),
     lists[filter].length ? lists[filter].map(item) : el('p.muted', {}, 'No questions here yet.')));
