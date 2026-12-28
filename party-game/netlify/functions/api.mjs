@@ -288,7 +288,8 @@ async function route(req) {
       await db('media').set(key, buf, { onlyIfNew: true });
       return { ok: true };
     }
-    needAdmin(req);
+    // Friends only ever learn the id of media on their own questions.
+    await needContributor(req);
     const buf = await db('media').get(key, { type: 'arrayBuffer' });
     if (!buf) throw new Oops(404, 'Missing media.');
     return new Response(buf, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=604800' } });
@@ -296,6 +297,18 @@ async function route(req) {
 
   if (root === 'questions') {
     const s = db('questions');
+    // A question's random id is known only to the device that added it (and the admin), so it acts as the key to edit it.
+    if (a && (M === 'GET' || M === 'PUT')) {
+      const role = await needContributor(req);
+      const old = UUID.test(a) && await s.get(a, { type: 'json' });
+      if (!old) throw new Oops(404, 'This question was removed from the game.');
+      if (M === 'GET') { const { status, playedAt, createdAt, ...q } = old; return { question: q }; }
+      const q = cleanQuestion({ ...(await body()), id: a });
+      // A friend's change needs approving again, and cannot be put under another name.
+      await s.setJSON(a, { ...old, ...q, ...(role === 'friend' ? { by: old.by, status: 'pending', edited: true } : {}) });
+      if (old.media && old.media.id !== q.media?.id) await dropMedia(old.media);
+      return { ok: true };
+    }
     if (M === 'GET') { needAdmin(req); return { questions: await allQuestions() }; }
     if (M === 'POST') {
       const role = await needContributor(req);

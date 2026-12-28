@@ -36,9 +36,17 @@ try {
   await f.click('label[for=t-sort]'); await f.fill('#f-text', 'Put these trips in order, oldest first');
   for (const [i, t] of ['Istanbul', 'London', 'Tbilisi', 'Bali'].entries()) await f.locator('.opt input').nth(i).fill(t);
   await f.click('text=Save question'); await f.waitForFunction(() => document.body.innerText.split('Waiting for internet').length === 3);
-  await f.reload(); assert.equal(await f.locator('text=Waiting for internet').count(), 2, 'survives reload offline');
+  await f.reload(); await f.waitForFunction(() => document.body.innerText.split('Waiting for internet').length === 3); // survives reload offline
   await f.waitForSelector('text=You have added 0 questions, and 2 waiting to send'); await shot(f, 'add-offline');
+  // fix an unsent question while still offline; its photo must survive
+  await f.locator('.row:has-text("رحلة") >> button:text-is("Edit")').click(); await f.waitForSelector('text=Edit your question'); await f.waitForSelector('img.preview');
+  await f.locator('.opt input').nth(3).fill('Salem'); await f.click('text=Save changes'); await f.waitForSelector('text=Changes saved.');
   await fc.setOffline(false); await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3); await f.waitForSelector('text=/^You have added 2 questions$/'); await f.evaluate(() => scrollTo(0, 0)); await shot(f, 'add-total');
+
+  // then edit one that was already sent
+  await f.locator('.row:has-text("رحلة") >> button:text-is("Edit")').click(); await f.waitForSelector('img.preview'); assert.equal(await f.locator('.opt input').nth(3).inputValue(), 'Salem');
+  await shot(f, 'add-edit'); await f.locator('.opt input').nth(3).fill('Nasser'); await f.click('text=Save changes'); await f.waitForSelector('text=Changes saved.');
+  await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3);
 
   // admin approves and adds a true/false with video
   await admin.reload(); await admin.waitForSelector('text=To approve 2'); assert.equal(await admin.locator('text=by Sara').count(), 2); assert.match(await admin.textContent('section:has-text("added by each friend")'), /Sara2/);

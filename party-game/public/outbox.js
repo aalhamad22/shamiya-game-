@@ -16,9 +16,13 @@ async function tx(mode, fn) {
 }
 export const put = (x) => tx('readwrite', (s) => s.put(x));
 export const all = () => tx('readonly', (s) => s.getAll());
+// Editing changes savedAt but keeps the question's place in the queue.
+export const added = (x) => x.addedAt || x.savedAt;
+export const get = (id) => tx('readonly', (s) => s.get(id));
 export const remove = (id) => tx('readwrite', (s) => s.delete(id));
 
-export async function send({ file, ...q }, onProgress = () => {}) {
+// edit: 'sent' changes a question the site already has; 'unsent' changes one that may or may not have arrived.
+export async function send({ file, edit, savedAt, addedAt, ...q }, onProgress = () => {}) {
   if (file) {
     const n = Math.ceil(file.bytes.byteLength / CHUNK);
     for (let i = file.sent || 0; i < n; i++) {
@@ -27,20 +31,24 @@ export async function send({ file, ...q }, onProgress = () => {}) {
     }
     q.media = { ...q.media, chunks: n };
   }
-  await api('POST', 'questions', q);
+  if (edit !== 'sent') await api('POST', 'questions', q);
+  if (edit) await api('PUT', 'questions/' + q.id, q);
 }
 let busy = null;
 export function flush(onChange) {
   return (busy ||= (async () => {
     try {
-      for (const { sentAt, problem, ...item } of (await all()).sort((a, b) => a.savedAt - b.savedAt)) {
+      for (const { sentAt, problem, ...item } of (await all()).sort((a, b) => added(a) - added(b))) {
         if (sentAt) continue;
         try {
           await send(item, (p) => onChange?.(item.id, p));
           // Keep a light record without the photo or video, so people see what they sent.
-          await put({ id: item.id, type: item.type, text: item.text, savedAt: item.savedAt, sentAt: Date.now() });
+          // If it was changed again while sending, leave the newer version to go next.
+          if ((await get(item.id))?.savedAt !== item.savedAt) continue;
+          await put({ id: item.id, type: item.type, text: item.text, savedAt: item.savedAt, addedAt: added(item), sentAt: Date.now() });
         } catch (e) {
           if (e.offline || e.status === 401 || e.status >= 500) throw e;
+          if ((await get(item.id))?.savedAt !== item.savedAt) continue;
           await put({ ...item, problem: e.message });
         }
         await onChange?.();

@@ -17,7 +17,7 @@ async function shrink(file) {
 
 // onSave receives { ...question, file? }. Pass `q` to edit an existing question.
 export function questionForm({ q = null, by = '', askName = true, saveLabel, onSave, onCancel }) {
-  let type = q?.type || 'choice', media = q?.media || null, file = null, picking = false;
+  let type = q?.type || 'choice', media = q?.media || null, file = q?.file ? new Blob([q.file.bytes], { type: q.media.mime }) : null, picking = false;
   let correct = q?.correct ?? 0;
   let opts = q && q.type !== 'tf' ? [...q.options] : ['', '', '', ''];
   const form = el('form.card', { noValidate: true });

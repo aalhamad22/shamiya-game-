@@ -28,7 +28,7 @@ function item(q) {
     mediaUrl(q.media).then((src) => this.replaceWith(q.media.kind === 'image' ? el('img.preview', { src, alt: 'Attached photo' }) : el('video.preview', { src, controls: true, playsInline: true })), (e) => { this.textContent = e.message; });
   } }, q.media.kind === 'image' ? 'Show photo' : 'Show video'));
   return el('article.card', {},
-    el('div', {}, say('h3', q.text), el('p.muted', {}, [TYPE_NAMES[q.type], `${q.seconds}s`, q.by && `by ${q.by}`, q.playedAt && 'played'].filter(Boolean).join(' · '))), m,
+    el('div', {}, say('h3', q.text), el('p.muted', {}, [TYPE_NAMES[q.type], `${q.seconds}s`, q.by && `by ${q.by}`, q.playedAt && 'played', q.status === 'pending' && q.edited && 'changed by the friend'].filter(Boolean).join(' · '))), m,
     say('p', answerText(q)), q.story && say('p.muted', q.story),
     el('div.row', {}, q.status === 'pending' && el('button.main', { onclick() { this.disabled = true; save(q).catch(guard); } }, 'Approve'),
       el('button.plain', { onclick() { editing = q; draw(); scrollTo(0, 0); } }, 'Edit'),

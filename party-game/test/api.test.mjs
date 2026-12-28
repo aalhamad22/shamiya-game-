@@ -28,7 +28,7 @@ try {
   assert.equal((await call('PUT', `media/${m}/0`, bytes, F())).status, 200);
   assert.equal((await call('PUT', `media/${m}/0`, new Uint8Array([9]), F())).status, 200);
   assert.deepEqual((await call('GET', `media/${m}/0`, undefined, A())).data, bytes);
-  assert.equal((await call('GET', `media/${m}/0`, undefined, F())).status, 401);
+  assert.equal((await call('GET', `media/${m}/0`)).status, 401);
   const q1 = { id: id(), type: 'choice', text: 'من هذا؟', options: ['Ali', 'Omar', 'Sara'], correct: 1, seconds: 10, by: 'Sara', story: 'SECRETSTORY', media: { id: m, kind: 'image', mime: 'image/jpeg', chunks: 1 } };
   assert.equal((await call('POST', 'questions', { ...q1, by: ' ' }, F())).status, 400, 'friends must give a name');
   for (let i = 0; i < 2; i++) assert.equal((await call('POST', 'questions', q1, F())).status, 200);
@@ -41,6 +41,15 @@ try {
   assert.equal((await call('POST', 'questions', { ...q1, text: 'hacked' }, F())).status, 200);
   assert.equal((await call('GET', 'questions', undefined, A())).data.questions[0].text, q1.text, 'friends cannot overwrite');
   assert.equal((await call('DELETE', `questions/${q1.id}`, undefined, F())).status, 401);
+  // the friend who holds the id can edit; it goes back for approval under the same name
+  await call('POST', 'questions', q1, A());
+  assert.equal((await call('GET', `questions/${q1.id}`)).status, 401);
+  assert.equal((await call('GET', `questions/${q1.id}`, undefined, F())).data.question.correct, 1);
+  assert.equal((await call('GET', `questions/${id()}`, undefined, F())).status, 404);
+  assert.equal((await call('PUT', `questions/${id()}`, q1, F())).status, 404);
+  assert.equal((await call('PUT', `questions/${q1.id}`, { ...q1, text: 'Changed', by: 'Omar' }, F())).status, 200);
+  const [ed] = (await call('GET', 'questions', undefined, A())).data.questions;
+  assert.deepEqual([ed.text, ed.by, ed.status], ['Changed', 'Sara', 'pending']);
   await call('POST', 'questions', q1, A()); await wait(5);
   await call('POST', 'questions', { id: id(), type: 'sort', text: 'Order', options: ['1', '2', '3', '4'], seconds: 10 }, A()); await wait(5);
   await call('POST', 'questions', { id: id(), type: 'tf', text: 'TF', correct: 1, seconds: 5 }, A());

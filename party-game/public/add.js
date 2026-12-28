@@ -41,30 +41,45 @@ function askKey(msg = '') {
 function newForm(note) {
   formBox.replaceChildren(questionForm({ by: store.get('byName') || '', askName: false, saveLabel: 'Save question', async onSave(q) {
     await outbox.put({ ...q, savedAt: Date.now() });
-    newForm(true); scrollTo({ top: 0, behavior: 'smooth' }); sync();
+    newForm('Saved. Add the next one.'); scrollTo({ top: 0, behavior: 'smooth' }); sync();
   } }));
-  if (note) formBox.prepend(el('p.card.pop', { role: 'status', style: 'margin-bottom:12px;font-weight:700' }, 'Saved. Add the next one.'));
+  if (note) formBox.prepend(el('p.card.pop', { role: 'status', style: 'margin-bottom:12px;font-weight:700' }, note));
 }
 // The total comes from the site, so it is right on any phone. Offline, show the last one we knew.
 async function drawTotal() {
   const by = store.get('byName') || '', mark = 'count:' + by;
   const show = async () => {
-    const n = +(store.get(mark) || 0), waiting = (await outbox.all()).filter((x) => !x.sentAt && x.by === by).length;
+    const n = +(store.get(mark) || 0), waiting = (await outbox.all()).filter((x) => !x.sentAt && x.edit !== 'sent' && x.by === by).length;
     total.textContent = `You have added ${n} question${n === 1 ? '' : 's'}${waiting ? `, and ${waiting} waiting to send` : ''}`;
   };
   await show();
   try { store.set(mark, String((await api('GET', 'my-count?by=' + encodeURIComponent(by))).count)); await show(); } catch { /* offline: keep the last total */ }
 }
+async function edit(x, button) {
+  let q = x;
+  if (x.sentAt) {
+    button.disabled = true; button.textContent = 'Opening…';
+    try { q = (await api('GET', 'questions/' + x.id)).question; }
+    catch (e) { button.disabled = false; button.textContent = 'Edit'; return alert(e.offline ? 'Connect to the internet to edit a question you have already sent.' : e.message); }
+  }
+  formBox.replaceChildren(el('h2', { style: 'font-size:1.3rem;margin-bottom:12px' }, 'Edit your question'), questionForm({ q, by: q.by, askName: false, saveLabel: 'Save changes', onCancel: () => newForm(), async onSave(n) {
+    const cur = await outbox.get(x.id);
+    await outbox.put({ ...n, edit: !cur || cur.sentAt || cur.edit === 'sent' ? 'sent' : 'unsent', savedAt: Date.now(), addedAt: outbox.added(cur || x) });
+    newForm('Changes saved.'); scrollTo({ top: 0, behavior: 'smooth' }); sync();
+  } }));
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
 async function drawList(id, p) {
-  const items = (await outbox.all()).sort((a, b) => b.savedAt - a.savedAt);
+  const items = (await outbox.all()).sort((a, b) => outbox.added(b) - outbox.added(a));
   const waiting = items.filter((x) => !x.sentAt).length;
   if (!blocked) net.textContent = !navigator.onLine ? 'You are offline. Questions are saved on this device and sent when you open this page with internet.'
     : waiting ? `Sending ${waiting}…` : 'Works without internet too. Questions wait on this device until you are back online.';
   if (!items.length) return listBox.replaceChildren();
-  listBox.replaceChildren(el('div.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Added on this device'), items.map((x) => el('div.row.between', {},
+  listBox.replaceChildren(el('div.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Your questions on this device'), items.map((x) => el('div.row.between', {},
     el('div', { style: 'flex:1 1 60%;min-width:0;overflow-wrap:anywhere' }, say('div', x.text), el('div.muted', {}, TYPE_NAMES[x.type])),
-    x.problem ? el('span', {}, x.problem) : el('strong', {}, x.sentAt ? 'Sent ✓' : x.id === id ? `Sending ${Math.round(p * 100)}%` : 'Waiting for internet'),
-    !x.sentAt && el('button.plain', { 'aria-label': 'Delete this unsent question', async onclick() { if (confirm('Delete this question? It has not been sent yet.')) { await outbox.remove(x.id); drawList(); } } }, 'Delete')))));
+    x.problem ? el('span', {}, x.problem) : el('strong', {}, x.sentAt ? 'Sent ✓' : x.id === id ? `Sending ${Math.round(p * 100)}%` : x.edit === 'sent' ? 'Change waiting for internet' : 'Waiting for internet'),
+    el('button.plain', { onclick() { edit(x, this); } }, 'Edit'),
+    !x.sentAt && (x.edit !== 'sent' || x.problem) && el('button.plain', { 'aria-label': 'Delete this unsent question', async onclick() { if (confirm('Delete this question? It has not been sent yet.')) { await outbox.remove(x.id); drawList(); } } }, 'Delete')))));
 }
 async function sync() {
   await drawList();
