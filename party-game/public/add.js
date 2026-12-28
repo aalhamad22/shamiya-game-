@@ -72,8 +72,9 @@ async function edit(x, button) {
 async function drawList(id, p) {
   const items = (await outbox.all()).sort((a, b) => outbox.added(b) - outbox.added(a));
   const waiting = items.filter((x) => !x.sentAt).length;
-  if (!blocked) net.textContent = !navigator.onLine ? 'You are offline. Questions are saved on this device and sent when you open this page with internet.'
-    : waiting ? `Sending ${waiting}…` : 'Works without internet too. Questions wait on this device until you are back online.';
+  if (!blocked) net.textContent = !navigator.onLine ? outbox.limited ? 'You are offline. Keep this page open until your questions are sent.' : 'You are offline. Questions are saved on this device and sent when you open this page with internet.'
+    : waiting ? `Sending ${waiting}…` : outbox.limited ? 'This phone cannot save photos or videos without internet. Stay online until you see “Sent”.'
+    : 'Works without internet too. Questions wait on this device until you are back online.';
   if (!items.length) return listBox.replaceChildren();
   listBox.replaceChildren(el('div.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Your questions on this device'), items.map((x) => el('div.row.between', {},
     el('div', { style: 'flex:1 1 60%;min-width:0;overflow-wrap:anywhere' }, say('div', x.text), el('div.muted', {}, TYPE_NAMES[x.type])),

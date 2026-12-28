@@ -1,5 +1,5 @@
 // Questions wait here, on the device, until there is internet.
-import { api } from './common.js';
+import { api, store } from './common.js';
 const CHUNK = 3e6;
 let dbp;
 const open = () => (dbp ||= new Promise((ok, no) => {
@@ -7,8 +7,22 @@ const open = () => (dbp ||= new Promise((ok, no) => {
   r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' });
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 }));
+// Some phones block that storage (iPhone Lockdown Mode, some private tabs). There, keep questions in simple
+// storage instead, and photos or videos in memory, which lasts only while the page is open.
+export let limited = false;
+const memory = new Map();
+const plain = {
+  save() { store.set('outbox', JSON.stringify([...memory.values()].filter((x) => !x.file))); },
+  load() { try { for (const x of JSON.parse(store.get('outbox') || '[]')) memory.set(x.id, x); } catch { /* start empty */ } },
+  put(x) { memory.set(x.id, x); this.save(); },
+  delete(id) { memory.delete(id); this.save(); },
+  get: (id) => ({ result: memory.get(id) }),
+  getAll: () => ({ result: [...memory.values()] }),
+};
 async function tx(mode, fn) {
-  const db = await open();
+  let db;
+  if (!limited) try { db = await open(); } catch { limited = true; plain.load(); }
+  if (limited) return fn(plain)?.result;
   return new Promise((ok, no) => {
     const t = db.transaction('q', mode), r = fn(t.objectStore('q'));
     t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error);

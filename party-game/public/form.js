@@ -105,7 +105,7 @@ export function questionForm({ q = null, by = '', askName = true, saveLabel, onS
     save.disabled = true;
     try {
       const out = { id: q?.id || uuid(), type, text: text.value.trim(), story: story.value.trim(), by: name.value.trim(), seconds: +secs.value, options, correct: right, media };
-      if (file) out.file = { bytes: await file.arrayBuffer() };
+      if (file) out.file = { bytes: await (file.arrayBuffer?.() ?? new Response(file).arrayBuffer()) };
       await onSave(out);
     } catch (x) { fail(x.name === 'QuotaExceededError' ? 'This device is out of space. Use a shorter video.' : x.message || 'Could not save.'); }
     save.disabled = false;
