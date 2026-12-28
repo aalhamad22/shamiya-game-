@@ -120,7 +120,9 @@ function reveal() {
   frame(el('div', { style: 'display:contents' }, heading(q.by && say('span', `Added by ${q.by}`)), title(), pic, tiles, q.story && say('p.story.pop', q.story), line), btn(v.q + 1 === v.total ? 'Final result' : 'Scores', 'next'));
 }
 function board() {
-  const end = v.phase === 'end';
+  const end = v.phase === 'end', n = v.players.length;
+  // Everyone fits on the screen: more players means more columns and smaller rows.
+  const cols = n <= 8 ? 1 : n <= 24 ? 2 : n <= 39 ? 3 : 4, rows = Math.ceil(n / cols);
   frame(el('div', { style: 'display:contents' }, el('h1.qtext', {}, end ? 'Final result' : 'Scores'),
-    el('ol.board', {}, v.players.slice(0, 8).map((p) => el('li.pop', {}, el('span', {}, String(p.rank)), el('span', {}, say('bdi', p.name), !end && p.streak >= 3 && el('span.hot', {}, `${p.streak} in a row`)), el('span.plus', {}, !end && p.gained ? `+${p.gained}` : ''), el('span', {}, String(p.score)))))), end ? '' : btn('Next question', 'next'));
+    el(cols > 1 ? 'ol.board.many' : 'ol.board', { style: `--rows:${rows};--cols:${cols}` }, v.players.map((p) => el('li.pop', {}, el('span', {}, String(p.rank)), el('span.who', {}, say('bdi', p.name), p.streak >= 3 && el('span.hot', { role: 'img', 'aria-label': `${p.streak} right in a row` }, ` 🔥${p.streak}`)), el('span.plus', {}, !end && p.gained ? `+${p.gained}` : ''), el('span', {}, String(p.score)))))), end ? '' : btn('Next question', 'next'));
 }

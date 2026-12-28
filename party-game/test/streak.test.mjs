@@ -21,7 +21,7 @@ try {
     if (i === 2) await p.waitForSelector('text=Your next right answer is worth 1.15x');
     if (i === 3) { await p.waitForSelector('text=/Includes .* streak bonus/'); if (out) await p.screenshot({ path: out + '/phone-streak.png' }); }
     const v = await act('next');
-    if (i === 3 && out) { const d = await b.newPage({ viewport: { width: 1440, height: 810 } }); await d.addInitScript(([t, c]) => { localStorage.setItem('admin', t); localStorage.setItem('hostCode', c); }, [h['x-admin'], code]); await d.goto(s.url + '/host'); await d.waitForSelector('text=4 in a row'); await d.waitForTimeout(500); await d.screenshot({ path: out + '/host-streak.png' }); await d.close(); }
+    if (i === 3 && out) { const d = await b.newPage({ viewport: { width: 1440, height: 810 } }); await d.addInitScript(([t, c]) => { localStorage.setItem('admin', t); localStorage.setItem('hostCode', c); }, [h['x-admin'], code]); await d.goto(s.url + '/host'); await d.waitForSelector('text=🔥4'); await d.waitForTimeout(500); await d.screenshot({ path: out + '/host-streak.png' }); await d.close(); }
     if (i === 6) assert.equal(v.players[0].score, got.reduce((n, r) => n + r.points, 0));
   }
   assert.deepEqual(got.map((r) => r.streak), [1, 2, 3, 4, 5, 0, 1]);
