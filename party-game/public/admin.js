@@ -3,7 +3,7 @@ import { questionForm } from './form.js';
 import { send } from './outbox.js';
 
 const app = $('#app');
-let qs = [], key = '', filter = 'all', editing = null, msg = '';
+let qs = [], key = '', filter = 'all', person = '*', editing = null, msg = '';
 const guard = (e) => { if (e.status === 401) { store.set('admin', null); login(e.message); } else { msg = e.message; draw(); } };
 
 function login(note = '') {
@@ -35,18 +35,37 @@ function item(q) {
       el('button.plain', { async onclick() { if (!confirm('Delete this question for good?')) return; this.disabled = true; try { await api('DELETE', 'questions/' + q.id); load(); } catch (e) { guard(e); } } }, 'Delete')));
 }
 // How many questions each person has added, most first. "Sara" and "sara " count as one person.
+const who = (q) => (q.by || '').trim().replace(/\s+/g, ' ').toLowerCase();
 function tally() {
   const m = new Map();
   for (const q of qs) {
-    const k = (q.by || '').trim().replace(/\s+/g, ' ').toLowerCase(), t = m.get(k) || { name: q.by || 'No name', n: 0 };
+    const k = who(q), t = m.get(k) || { key: k, name: q.by || 'No name', n: 0 };
     t.n++; m.set(k, t);
   }
   return [...m.values()].sort((a, b) => b.n - a.n);
 }
+// Questions and answers as a plain message, ready for WhatsApp.
+function asText(list) {
+  return list.map((q, i) => [
+    `${i + 1}. ${q.text}${q.media ? ` [${q.media.kind === 'image' ? 'photo' : 'video'}]` : ''}`,
+    ...(q.type === 'sort' ? ['Right order:', ...q.options.map((o, n) => `   ${n + 1}) ${o}`)] : q.options.map((o, n) => `${n === q.correct ? '✅' : '▫️'} ${o}`)),
+    q.story && `Story: ${q.story}`,
+  ].filter(Boolean).join('\n')).join('\n\n');
+}
+async function shareText(button, text) {
+  if (navigator.share) {
+    try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied. Paste it in WhatsApp'; }
+  catch { msg = 'Could not copy. Try again.'; draw(); }
+}
 function draw() {
-  const pending = qs.filter((q) => q.status === 'pending');
-  const ready = qs.filter((q) => q.status === 'approved' && !q.playedAt), played = qs.filter((q) => q.status === 'approved' && q.playedAt);
-  const lists = { all: qs, pending, ready, played };
+  const people = tally();
+  if (!people.some((p) => p.key === person)) person = '*';
+  const mine = person === '*' ? qs : qs.filter((q) => who(q) === person);
+  const pending = mine.filter((q) => q.status === 'pending');
+  const ready = mine.filter((q) => q.status === 'approved' && !q.playedAt), played = mine.filter((q) => q.status === 'approved' && q.playedAt);
+  const lists = { all: mine, pending, ready, played };
   const url = `${location.origin}/add?k=${key}`;
   app.replaceChildren(el('div.sadu'), el('div.wrap', {},
     el('div.row.between', {}, el('h1', {}, 'Back end'), el('div.row', {}, el('a.btn', { href: '/host' }, 'Start a game'), el('button.plain', { onclick() { store.set('admin', null); login(); } }, 'Sign out'))),
@@ -63,9 +82,13 @@ function draw() {
       el('a.btn.plain', { href: '/add' }, 'Open the offline page'),
       el('button.plain', { async onclick() { if (!confirm('Make a new link? The old one stops working for everyone.')) return; try { ({ key } = await api('POST', 'friend-key', {})); draw(); } catch (e) { guard(e); } } }, 'Replace link'))),
     qs.length > 0 && el('section.card', {}, el('h2', { style: 'font-size:1.2rem' }, 'Questions added by each friend'),
-      tally().map((t) => el('div.row.between', {}, say('span', t.name), el('strong', {}, String(t.n))))),
+      people.map((t) => el('div.row.between', {}, say('span', t.name), el('strong', {}, String(t.n))))),
+    qs.length > 0 && el('div.field', {}, el('label', { htmlFor: 'person' }, 'Show questions from'),
+      el('select', { id: 'person', onchange() { person = this.value; draw(); $('#person').focus(); } }, el('option', { value: '*', selected: person === '*' }, `Everyone (${qs.length})`),
+        people.map((p) => el('option', { value: p.key, selected: p.key === person }, `${p.name} (${p.n})`)))),
     el('div.row', { role: 'group', 'aria-label': 'Filter questions' }, Object.entries({ all: 'All', pending: 'To approve', ready: 'Ready', played: 'Played' }).map(([k, t]) =>
       el('button', { className: filter === k ? 'main' : 'plain', 'aria-pressed': String(filter === k), onclick() { filter = k; draw(); } }, `${t} ${lists[k].length}`))),
+    person !== '*' && lists[filter].length > 0 && el('button', { onclick() { shareText(this, asText(lists[filter])); } }, `Send these ${lists[filter].length} with answers`),
     lists[filter].length ? lists[filter].map(item) : el('p.muted', {}, 'No questions here yet.')));
 }
 load();

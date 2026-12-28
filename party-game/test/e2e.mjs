@@ -55,6 +55,15 @@ try {
   await admin.click('text=Add a question'); await admin.click('label[for=t-tf]'); await admin.fill('#f-text', 'This video was filmed in Kuwait'); await admin.setInputFiles('input[type=file]', video); await admin.waitForSelector('video.preview');
   await admin.click('text=Save question'); await admin.waitForSelector('text=Ready 3');
 
+  // filter by person and copy their questions
+  await desk.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: s.url });
+  assert.equal(await admin.locator('article').count(), 3); assert.equal(await admin.locator('text=with answers').count(), 0);
+  await admin.selectOption('#person', 'sara'); assert.equal(await admin.locator('article').count(), 2); await admin.waitForSelector('text=Ready 2');
+  await admin.click('text=Send these 2 with answers'); await admin.waitForSelector('text=Copied');
+  const copied = await admin.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.includes('✅ Yousef') && copied.includes('▫️ Bader') && copied.includes('1) Istanbul') && !copied.includes('filmed in Kuwait'), copied);
+  await admin.locator('#person').scrollIntoViewIfNeeded(); await shot(admin, 'admin-person');
+
   // game, in the order added
   const host = watch(await desk.newPage(), 'host'); await host.goto(s.url + '/host');
   await host.uncheck('input[type=checkbox] >> nth=0'); await host.click('text=Create game'); await host.waitForSelector('.code');
