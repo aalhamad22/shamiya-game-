@@ -30,6 +30,7 @@ try {
   assert.deepEqual((await call('GET', `media/${m}/0`, undefined, A())).data, bytes);
   assert.equal((await call('GET', `media/${m}/0`, undefined, F())).status, 401);
   const q1 = { id: id(), type: 'choice', text: 'من هذا؟', options: ['Ali', 'Omar', 'Sara'], correct: 1, seconds: 10, by: 'Sara', story: 'SECRETSTORY', media: { id: m, kind: 'image', mime: 'image/jpeg', chunks: 1 } };
+  assert.equal((await call('POST', 'questions', { ...q1, by: ' ' }, F())).status, 400, 'friends must give a name');
   for (let i = 0; i < 2; i++) assert.equal((await call('POST', 'questions', q1, F())).status, 200);
   let list = (await call('GET', 'questions', undefined, A())).data.questions;
   assert.equal(list.length, 1); assert.equal(list[0].status, 'pending');

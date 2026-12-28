@@ -13,8 +13,21 @@ const admin = () => !!store.get('admin');
 
 function draw() {
   if (!store.get('friendKey') && !admin()) return askKey();
-  app.replaceChildren(el('div.sadu'), el('div.wrap', {}, el('div.row.between', {}, el('h1', {}, 'Add a question'), admin() && el('a.btn.plain', { href: '/admin' }, 'Back end')), net, formBox, listBox));
+  if (!store.get('byName')) return askName();
+  app.replaceChildren(el('div.sadu'), el('div.wrap', {}, el('div.row.between', {}, el('h1', {}, 'Add a question'), admin() && el('a.btn.plain', { href: '/admin' }, 'Back end')),
+    el('div.row.between', {}, el('span', {}, 'Signed in as ', el('strong', { dir: 'auto' }, store.get('byName'))), el('button.plain', { onclick() { if (confirm('Change name? Anything you have typed but not saved will be lost.')) askName(store.get('byName')); } }, 'Change name')), net, formBox, listBox));
   newForm(); sync();
+}
+// Everyone signs in with a name, so each question shows who asked it. Works offline too.
+function askName(old = '') {
+  const i = el('input', { id: 'who', dir: 'auto', maxLength: 40, value: old, autocomplete: 'name' }), err = el('p.err', { role: 'alert' });
+  app.replaceChildren(el('div.sadu'), el('div.wrap', {}, el('form.card', { onsubmit(e) {
+    e.preventDefault();
+    const v = i.value.trim();
+    if (!v) { err.textContent = 'Type your name first.'; return; }
+    store.set('byName', v); draw();
+  } }, el('h1', {}, 'Sign in to add questions'), el('label', { htmlFor: 'who' }, 'Your name'), i, el('p.muted', {}, 'Your name is shown with every question you add.'), err, el('button.main', {}, 'Sign in'))));
+  i.focus();
 }
 function askKey(msg = '') {
   const i = el('input', { id: 'k', autocomplete: 'off', autocapitalize: 'none' });
@@ -26,8 +39,7 @@ function askKey(msg = '') {
   drawList();
 }
 function newForm(note) {
-  formBox.replaceChildren(questionForm({ by: store.get('byName') || '', saveLabel: 'Save question', async onSave(q) {
-    store.set('byName', q.by);
+  formBox.replaceChildren(questionForm({ by: store.get('byName') || '', askName: false, saveLabel: 'Save question', async onSave(q) {
     await outbox.put({ ...q, savedAt: Date.now() });
     newForm(true); scrollTo({ top: 0, behavior: 'smooth' }); sync();
   } }));

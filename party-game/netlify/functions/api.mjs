@@ -296,6 +296,7 @@ async function route(req) {
       const q = cleanQuestion(await body());
       const old = await s.get(q.id, { type: 'json' });
       if (role === 'friend') {
+        if (!q.by) throw new Oops(400, 'Sign in with your name first.');
         // Friends can only add. Sending the same one twice after a dropped connection is harmless.
         if (!old) await s.setJSON(q.id, { ...q, status: 'pending', createdAt: Date.now() }, { onlyIfNew: true });
         return { ok: true };

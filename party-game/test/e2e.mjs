@@ -27,9 +27,11 @@ try {
   const f = watch(await fc.newPage(), 'friend');
   await f.goto(link); await f.evaluate(() => navigator.serviceWorker.ready); await f.waitForTimeout(500);
   await fc.setOffline(true); await f.goto(link);
+  await f.waitForSelector('#who'); assert.equal(await f.locator('#f-text').count(), 0, 'name comes first'); await f.click('text=Sign in >> nth=-1'); await f.waitForSelector('text=Type your name first');
+  await shot(f, 'add-signin'); await f.fill('#who', 'Sara'); await f.click('button:text-is("Sign in")'); await f.waitForSelector('text=Signed in as Sara');
   await f.fill('#f-text', 'من هذا الشخص في رحلة البحر؟'); await f.setInputFiles('input[type=file]', out + '/photo-src.png'); await f.waitForSelector('.preview');
   for (const [i, t] of ['Bader', 'Fahad', 'Yousef', 'Nasser'].entries()) await f.locator('.opt input').nth(i).fill(t);
-  await f.locator('.mark').nth(2).click(); await f.fill('#f-story', 'He fell off the boat ten minutes later.'); await f.fill('#f-by', 'Sara');
+  await f.locator('.mark').nth(2).click(); await f.fill('#f-story', 'He fell off the boat ten minutes later.');
   await shot(f, 'add-phone'); await f.click('text=Save question'); await f.waitForSelector('text=Waiting for internet');
   await f.click('label[for=t-sort]'); await f.fill('#f-text', 'Put these trips in order, oldest first');
   for (const [i, t] of ['Istanbul', 'London', 'Tbilisi', 'Bali'].entries()) await f.locator('.opt input').nth(i).fill(t);
@@ -39,7 +41,7 @@ try {
   await fc.setOffline(false); await f.waitForFunction(() => document.body.innerText.split('Sent ✓').length === 3);
 
   // admin approves and adds a true/false with video
-  await admin.reload(); await admin.waitForSelector('text=To approve 2');
+  await admin.reload(); await admin.waitForSelector('text=To approve 2'); assert.equal(await admin.locator('text=by Sara').count(), 2);
   await admin.locator('text=Show photo').click(); await admin.waitForSelector('img.preview'); await shot(admin, 'admin');
   for (let i = 0; i < 2; i++) { await admin.locator('button:text-is("Approve")').first().click(); await admin.waitForSelector(`text=To approve ${1 - i}`); }
   await admin.click('text=Add a question'); await admin.click('label[for=t-tf]'); await admin.fill('#f-text', 'This video was filmed in Kuwait'); await admin.setInputFiles('input[type=file]', video); await admin.waitForSelector('video.preview');
