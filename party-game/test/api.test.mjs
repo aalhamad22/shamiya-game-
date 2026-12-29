@@ -111,6 +111,13 @@ try {
   assert.equal((await call('POST', 'games', {}, A())).status, 400, 'played questions do not repeat');
   assert.equal((await call('POST', 'games', { replay: true }, A())).status, 200);
 
+  // undo a test game
+  assert.equal((await call('POST', 'unplay', { ids: [q1.id] }, F())).status, 401);
+  const before = (await call('GET', 'questions', undefined, A())).data.questions;
+  assert.equal((await call('POST', 'unplay', { ids: before.map((q) => q.id) }, A())).data.reset, 3);
+  const after = (await call('GET', 'questions', undefined, A())).data.questions;
+  assert.deepEqual(after, before.map(({ playedAt, ...q }) => q), 'only the played mark goes');
+
   // new friend link kills the old one; delete removes media
   await call('POST', 'friend-key', {}, A());
   assert.equal((await call('POST', 'questions', q1, F())).status, 401);

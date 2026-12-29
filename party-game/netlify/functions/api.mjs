@@ -277,6 +277,20 @@ async function route(req) {
     return { token: `${exp}.${sign('admin.' + exp)}` };
   }
   if (root === 'whoami') return { role: await needContributor(req) };
+  if (root === 'unplay' && M === 'POST') {
+    // After a test game: put these questions back in "Ready". Nothing is deleted.
+    needAdmin(req);
+    const { ids } = await body(), s = db('questions');
+    if (!Array.isArray(ids) || !ids.every((i) => UUID.test(i))) throw new Oops(400, 'Bad request.');
+    const done = await Promise.all(ids.map(async (i) => {
+      const old = await s.get(i, { type: 'json' });
+      if (!old?.playedAt) return 0;
+      const { playedAt, ...q } = old;
+      await s.setJSON(i, q);
+      return 1;
+    }));
+    return { reset: done.reduce((n, x) => n + x, 0) };
+  }
   if (root === 'my-count') {
     await needContributor(req);
     const who = sameName(url.searchParams.get('by'));

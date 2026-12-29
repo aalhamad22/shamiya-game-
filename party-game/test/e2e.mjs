@@ -94,6 +94,7 @@ try {
   for (const p of phones) await p.click('text=True');
   await host.click('#go'); await host.waitForSelector('text=Final result'); if (await host.locator('#go').count()) await host.click('#go'); await host.waitForSelector('text=New game'); await host.waitForTimeout(400); await shot(host, 'host-end');
   await phones[0].waitForSelector('text=You won'); await shot(phones[0], 'phone-end');
+  await admin.reload(); await admin.click('button:text-is("Played 3")'); await admin.click('text=Mark 3 as not played'); await admin.waitForSelector('text=Ready 3'); await admin.waitForSelector('text=Played 0');
   assert.deepEqual(errors, []);
   console.log('Browser run-through passed');
 } catch (e) { console.log('page errors:', errors); for (const c of b.contexts()) for (const [i, p] of c.pages().entries()) await p.screenshot({ path: `${out}/fail-${b.contexts().indexOf(c)}-${i}.png` }).catch(() => {}); throw e; } finally { await b.close(); await s.stop(); }

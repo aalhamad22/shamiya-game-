@@ -88,6 +88,11 @@ function draw() {
         people.map((p) => el('option', { value: p.key, selected: p.key === person }, `${p.name} (${p.n})`)))),
     el('div.row', { role: 'group', 'aria-label': 'Filter questions' }, Object.entries({ all: 'All', pending: 'To approve', ready: 'Ready', played: 'Played' }).map(([k, t]) =>
       el('button', { className: filter === k ? 'main' : 'plain', 'aria-pressed': String(filter === k), onclick() { filter = k; draw(); } }, `${t} ${lists[k].length}`))),
+    filter === 'played' && played.length > 0 && el('button', { async onclick() {
+      if (!confirm(`Mark ${played.length} as not played? They can come up in games again. Nothing is deleted.`)) return;
+      this.disabled = true;
+      try { await api('POST', 'unplay', { ids: played.map((q) => q.id) }); filter = 'ready'; load(); } catch (e) { guard(e); }
+    } }, `Mark ${played.length} as not played`),
     person !== '*' && lists[filter].length > 0 && el('button', { onclick() { shareText(this, asText(lists[filter])); } }, `Send these ${lists[filter].length} with answers`),
     lists[filter].length ? lists[filter].map(item) : el('p.muted', {}, 'No questions here yet.')));
 }
