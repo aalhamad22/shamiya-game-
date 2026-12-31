@@ -53,6 +53,7 @@ body.light { background: #f4eff0; color: var(--ink); }
 .lead { font-size: 1.2rem; }
 .answers { display: grid; gap: 12px; flex: 1; grid-auto-rows: 1fr; }
 .ans { font-size: 1.25rem; min-height: 64px; border-radius: 14px; justify-content: flex-start; text-align: start; gap: 14px; width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
+.ans.picked:disabled { opacity: 1; box-shadow: 0 0 0 5px #fff; }
 .c0 { background: var(--a0); color: var(--ink); } .c1 { background: var(--a1); color: #fff; } .c2 { background: var(--a2); color: #fff; }
 .c3 { background: var(--a3); color: var(--ink); } .c4 { background: var(--a4); color: var(--ink); } .c5 { background: var(--a5); color: #fff; }
 .ans svg, .tile svg { width: 1.3em; height: 1.3em; flex: none; }

@@ -34,6 +34,8 @@ async function poll() {
     if (v.phase === 'gone') return join(drawn ? 'You are not in this game. Join again to play.' : '');
     draw();
     if (v.phase === 'end') return;
+    // Check often when a question could appear, less while waiting in the lobby or thinking.
+    wait = v.phase === 'lobby' ? 1000 : v.phase === 'open' && !sent[v.q] ? 1500 : 600;
   } catch (e) {
     if (e.status === 404) return join('No game with that code.');
     if (++misses === 4 && view) { page(bar(), mid(el('h1.huge', {}, 'Reconnecting…'), el('p.lead', {}, 'Check your internet.'))); drawn = ''; }
@@ -86,7 +88,7 @@ function open() {
       const elapsed = now() - at;
       box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); err.textContent = '';
       for (let i = 0; i < 4; i++) {
-        try { await api('POST', `games/${code}/answer`, { pid, q, answer, elapsed }, { timeout: 5000 }); sent[q] = 1; if (view.q === q && view.phase === 'open') waiting(); return; }
+        try { await api('POST', `games/${code}/answer`, { pid, q, answer, elapsed }, { timeout: 5000 }); sent[q] = 1; clearTimeout(timer); timer = setTimeout(poll, 400); if (view.q === q && view.phase === 'open') waiting(); return; }
         catch (e) { if (!e.offline && e.status !== 500) { err.textContent = e.message; if (e.status === 400) paint(); return; } err.textContent = 'Weak internet, sending again…'; await new Promise((r) => setTimeout(r, 400)); }
       }
       err.textContent = 'Could not send. Tap again.'; paint();
@@ -97,7 +99,7 @@ function open() {
       box.replaceChildren(...options.map((o, i) => {
         const p = order.indexOf(i);
         return el(`button.ans.c${i}`, { type: 'button', 'aria-label': type === 'sort' ? `${o}${p >= 0 ? `, position ${p + 1}` : ''}` : null, onclick() {
-          if (type !== 'sort') return submit(i);
+          if (type !== 'sort') { this.classList.add('picked'); return submit(i); }
           p >= 0 ? order.splice(p, 1) : order.push(i);
           paint();
         } }, type === 'sort' ? el('span.pos', {}, p >= 0 ? String(p + 1) : '') : shape(i), say('span.txt', o));

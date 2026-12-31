@@ -74,12 +74,12 @@ try {
     await p.goto(`${s.url}/?c=${code}`); await p.waitForSelector('#n'); if (n === 'Aziz') await shot(p, 'phone-join'); await p.fill('#n', n); await p.click('text=Join >> nth=-1'); await p.waitForSelector('text=You’re in'); phones.push(p);
   }
   await host.waitForSelector('text=3 joined'); await shot(host, 'host-lobby');
-  await host.click('text=Start'); await host.waitForSelector('.media img'); await phones[0].waitForSelector('text=Look at the big screen');
+  await host.click('text=Start'); await host.waitForSelector('.media img');
   await phones[0].waitForSelector('.ans', { timeout: 15000 }); await host.waitForSelector('.tile'); await host.waitForTimeout(200);
   await shot(phones[0], 'phone-choice'); await shot(host, 'host-open');
   assert.ok(!(await phones[0].textContent('body')).includes('رحلة'), 'question hidden on phone');
   await phones[0].click('text=Yousef'); await phones[1].reload(); await phones[1].waitForSelector('.ans'); await phones[1].click('text=Yousef'); await phones[2].click('text=Bader');
-  await host.waitForSelector('text=Fastest'); await host.waitForTimeout(500); await shot(host, 'host-reveal');
+  await host.waitForSelector('text=Fastest'); await host.waitForTimeout(500); assert.ok(!(await host.textContent('body')).includes('Sara'), 'author hidden on screen'); await shot(host, 'host-reveal');
   await phones[0].waitForSelector('text=Correct!'); await phones[2].waitForSelector('text=Wrong'); await shot(phones[0], 'phone-result');
   await host.click('#go'); await host.waitForSelector('.board'); await host.waitForTimeout(400); await shot(host, 'host-board'); await host.click('#go');
   // sort
@@ -90,7 +90,7 @@ try {
   await host.waitForSelector('text=2 of 3 answered'); await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
   await host.click('#go'); await host.waitForSelector('.board'); await host.click('#go');
   // video opens answers by itself when it ends
-  await host.waitForSelector('video'); await phones[0].waitForSelector('.ans', { timeout: 25000 }); await shot(host, 'host-video');
+  await host.waitForSelector('video'); await phones[0].waitForSelector('text=Look at the big screen'); await phones[0].waitForSelector('.ans', { timeout: 25000 }); await shot(host, 'host-video');
   for (const p of phones) await p.click('text=True');
   await host.click('#go'); await host.waitForSelector('text=Final result'); if (await host.locator('#go').count()) await host.click('#go'); await host.waitForSelector('text=New game'); await host.waitForTimeout(400); await shot(host, 'host-end');
   await phones[0].waitForSelector('text=You won'); await shot(phones[0], 'phone-end');

@@ -26,7 +26,7 @@ function askName(old = '') {
     const v = i.value.trim();
     if (!v) { err.textContent = 'Type your name first.'; return; }
     store.set('byName', v); draw();
-  } }, el('h1', {}, 'Sign in to add questions'), el('label', { htmlFor: 'who' }, 'Your name'), i, el('p.muted', {}, 'Your name is shown with every question you add.'), err, el('button.main', {}, 'Sign in'))));
+  } }, el('h1', {}, 'Sign in to add questions'), el('label', { htmlFor: 'who' }, 'Your name'), i, el('p.muted', {}, 'Only the organiser sees who added each question. It is not shown in the game.'), err, el('button.main', {}, 'Sign in'))));
   i.focus();
 }
 function askKey(msg = '') {

@@ -8,7 +8,7 @@ const DAY = 864e5;
 const TYPES = ['choice', 'tf', 'sort'];
 const MAX_CHUNK = 4e6;
 const MAX_CHUNKS = 40;
-const COUNTDOWN = 3000; // phones and screen count down together before answers open
+const LEAD = 1500; // just long enough for every phone to hear about a question, so all open at the same moment
 const GRACE = 1500; // late network arrivals still count
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -111,7 +111,7 @@ function deal(q) {
   let order = q.type === 'tf' ? idx : shuffle(idx);
   if (q.type === 'sort') while (order.every((v, i) => v === i)) order = shuffle(idx);
   return {
-    id: q.id, type: q.type, text: q.text, story: q.story, by: q.by, media: q.media, seconds: q.seconds,
+    id: q.id, type: q.type, text: q.text, story: q.story, media: q.media, seconds: q.seconds,
     options: order.map((i) => q.options[i]),
     correct: q.type === 'sort' ? idx.map((i) => order.indexOf(i)) : order.indexOf(q.correct),
   };
@@ -174,14 +174,15 @@ const readAnswers = async (code, qi, roster) => {
   return list.map((p, i) => ({ p, a: got[i] }));
 };
 
-async function hostView(code) {
-  const { state, players } = await loadGame(code);
-  const q = await currentQ(code, state);
+async function hostView(code, known) {
+  const { state, players } = known || await loadGame(code);
+  const q = known?.q || await currentQ(code, state);
   const revealed = ['reveal', 'board', 'end'].includes(state.phase);
   const view = {
     now: Date.now(), code, phase: state.phase, q: state.q, total: state.total, openAt: state.openAt,
     players: ranking(players, state.scores).map(({ pid, ...r }) => ({ ...r, gained: state.last?.[pid]?.points || 0, streak: state.streaks?.[pid] || 0 })),
-    question: q && { ...q, correct: revealed ? q.correct : undefined, story: revealed ? q.story : undefined, by: revealed ? q.by : undefined },
+    question: q && { ...q, correct: revealed ? q.correct : undefined, story: revealed ? q.story : undefined, by: undefined }, // who added it is for the back end only
+    next: ['lobby', 'reveal', 'board'].includes(state.phase) ? state.media?.[state.q + 1] : undefined,
     tally: state.tally, winners: state.winners,
   };
   if (state.phase === 'open') {
@@ -205,39 +206,44 @@ function phoneView(state, players, pid) {
   return v;
 }
 
-async function act(code, b) {
+async function act(code, b, later) {
   const g = db('games');
   const { state, players } = await loadGame(code);
   if (b.action === 'kick') {
     await editRoster(code, (l) => { const p = l.find((x) => x.n === b.n); if (!p) return false; p.out = true; });
-    return;
+    return null;
   }
   // The screen says where it thinks the game is, so a double click cannot skip a question.
-  if (b.q !== state.q || b.phase !== state.phase) return;
-  const save = () => g.setJSON(`${code}/state`, state);
-  const show = (i) => Object.assign(state, { q: i, phase: 'show', openAt: 0, pad: null, last: null, tally: null, winners: null });
+  if (b.q !== state.q || b.phase !== state.phase) return { state, players };
+  let q = null;
+  const save = async () => { await g.setJSON(`${code}/state`, state); return { state, players, q }; };
+  const open = () => Object.assign(state, { phase: 'open', openAt: Date.now() + LEAD, pad: { type: q.type, options: q.options, seconds: q.seconds } });
+  // The question and its answers appear together. Only a video plays first.
+  const show = async (i) => {
+    q = await g.get(`${code}/q/${i}`, { type: 'json' });
+    Object.assign(state, { q: i, phase: 'show', openAt: 0, pad: null, last: null, tally: null, winners: null });
+    if (q.media?.kind !== 'video') open();
+  };
 
   if (b.action === 'next' && ['lobby', 'reveal', 'board'].includes(state.phase)) {
     if (state.phase === 'reveal') state.phase = 'board';
-    else if (state.q + 1 < state.total) show(state.q + 1);
+    else if (state.q + 1 < state.total) await show(state.q + 1);
     else state.phase = 'end';
     if (state.phase === 'board' && state.q + 1 === state.total) state.phase = 'end';
     return save();
   }
   if (b.action === 'skip' && ['show', 'open'].includes(state.phase)) {
-    if (state.q + 1 < state.total) show(state.q + 1); else state.phase = 'end';
+    if (state.q + 1 < state.total) await show(state.q + 1); else state.phase = 'end';
     return save();
   }
   if (b.action === 'open' && state.phase === 'show') {
-    const q = await currentQ(code, state);
-    state.phase = 'open';
-    state.openAt = Date.now() + COUNTDOWN;
-    state.pad = { type: q.type, options: q.options, seconds: q.seconds };
+    q = await currentQ(code, state);
+    open();
     return save();
   }
   if (b.action === 'reveal' && state.phase === 'open') {
-    const q = await currentQ(code, state);
-    const ans = await readAnswers(code, state.q, players);
+    const [cur, ans] = await Promise.all([currentQ(code, state), readAnswers(code, state.q, players)]);
+    q = cur;
     state.last = {};
     state.streaks ||= {};
     state.tally = q.options.map(() => 0);
@@ -253,15 +259,18 @@ async function act(code, b) {
     }
     state.winners = right.sort((x, y) => x.ms - y.ms);
     state.phase = 'reveal';
-    await save();
-    const qs = db('questions');
-    const orig = await qs.get(q.id, { type: 'json' });
-    if (orig) await qs.setJSON(q.id, { ...orig, playedAt: Date.now() });
+    // Noting that it was played must not hold up the big screen.
+    await later((async () => {
+      const qs = db('questions'), orig = await qs.get(cur.id, { type: 'json' });
+      if (orig) await qs.setJSON(cur.id, { ...orig, playedAt: Date.now() });
+    })());
+    return save();
   }
+  return { state, players };
 }
 
 /* ---------- routes ---------- */
-async function route(req) {
+async function route(req, later) {
   const url = new URL(req.url);
   const [root, a, b] = url.pathname.replace(/^\/api\/?/, '').split('/').map(decodeURIComponent);
   const M = req.method;
@@ -368,13 +377,13 @@ async function route(req) {
     while (await g.get(`${code}/state`));
     await Promise.all(qs.map((q, i) => g.setJSON(`${code}/q/${i}`, deal(q))));
     await g.setJSON(`${code}/players`, []);
-    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {} });
+    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {}, media: qs.map((q) => q.media) });
     return { code, media: qs.map((q) => q.media).filter(Boolean) };
   }
 
   if (root === 'games' && /^[A-Z]{4}$/.test(a || '')) {
     if (b === 'host' && M === 'GET') { needAdmin(req); return hostView(a); }
-    if (b === 'act' && M === 'POST') { needAdmin(req); await act(a, await body()); return hostView(a); }
+    if (b === 'act' && M === 'POST') { needAdmin(req); return hostView(a, await act(a, await body(), later)); }
     if (b === 'join' && M === 'POST') {
       const o = await body();
       const name = str(o.name, 16);
@@ -412,9 +421,10 @@ async function route(req) {
   throw new Oops(404, 'Not found.');
 }
 
-export default async (req) => {
+export default async (req, context) => {
+  const later = (p) => { if (!context?.waitUntil) return p; context.waitUntil(p.catch(console.error)); };
   try {
-    const out = await route(req);
+    const out = await route(req, later);
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e instanceof Oops) return json({ error: e.message }, e.status);

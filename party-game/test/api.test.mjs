@@ -69,7 +69,7 @@ try {
 
   // Q1 choice
   let h = await act('next');
-  assert.equal(h.phase, 'show'); assert.equal(h.question.correct, undefined); assert.ok(!JSON.stringify(h).includes('SECRETSTORY'));
+  assert.equal(h.phase, 'open', 'answers open with the question'); assert.ok(h.openAt - h.now <= 1500); assert.equal(h.question.correct, undefined); assert.ok(!JSON.stringify(h).includes('SECRETSTORY'));
   assert.equal((await call('POST', `games/${g.code}/answer`, { pid: P[0].pid, q: 0, answer: 0 })).status, 409, 'closed until opened');
   h = await act('open');
   const v = await me(P[0]);
@@ -87,7 +87,7 @@ try {
   const stale = { action: 'reveal', q: 0, phase: 'open' };
   await Promise.all([call('POST', `games/${g.code}/act`, stale, A())]);
   h = (await call('POST', `games/${g.code}/act`, stale, A())).data; // double click
-  assert.equal(h.phase, 'reveal'); assert.equal(h.question.options[h.question.correct], 'Omar'); assert.equal(h.question.story, 'SECRETSTORY');
+  assert.equal(h.phase, 'reveal'); assert.equal(h.question.options[h.question.correct], 'Omar'); assert.equal(h.question.story, 'SECRETSTORY'); assert.equal(h.question.by, undefined, 'author stays private');
   const r0 = await me(P[0]), r1 = await me(P[1]), r2 = await me(P[2]), r3 = await me(P[3]);
   assert.ok(r0.score > r1.score && r1.score >= 500, `${r0.score} > ${r1.score}`); assert.equal(r0.rank, 1);
   assert.equal(r2.score, 0); assert.equal(r3.result.none, true);
