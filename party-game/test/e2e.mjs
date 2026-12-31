@@ -64,6 +64,11 @@ try {
   assert.ok(copied.includes('✅ Yousef') && copied.includes('▫️ Bader') && copied.includes('1) Istanbul') && !copied.includes('filmed in Kuwait'), copied);
   await admin.locator('#person').scrollIntoViewIfNeeded(); await shot(admin, 'admin-person');
 
+  // mark one for fixing; it survives a refresh, and clearing works
+  await admin.locator('article:has-text("رحلة") >> button:text-is("Needs a fix")').click(); await admin.locator('article textarea').fill('الجواب الصح بدر'); await admin.waitForSelector('text=Saved ✓'); await admin.waitForSelector('#f-fix:has-text("Needs a fix 1")');
+  await admin.waitForTimeout(900); await admin.reload(); await admin.click('#f-fix'); assert.equal(await admin.locator('article').count(), 1); assert.equal(await admin.locator('article textarea').inputValue(), 'الجواب الصح بدر'); await admin.locator('article').scrollIntoViewIfNeeded(); await shot(admin, 'admin-fix');
+  await admin.click('text=tap to clear'); await admin.waitForSelector('#f-fix:has-text("Needs a fix 0")'); await admin.click('#f-all');
+
   // game, in the order added
   const host = watch(await desk.newPage(), 'host'); await host.goto(s.url + '/host');
   await host.uncheck('input[type=checkbox] >> nth=0'); await host.click('text=Create game'); await host.waitForSelector('.code');

@@ -90,6 +90,8 @@ async function allQuestions() {
   const qs = await Promise.all(blobs.map((b) => s.get(b.key, { type: 'json' })));
   return qs.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
 }
+// The organiser's own "needs a fix" mark. Saving an edit clears it; approving keeps it.
+const cleanFix = (f) => (f ? { note: str(f.note, 500) } : undefined);
 const sameName = (n) => str(n, 40).replace(/\s+/g, ' ').toLowerCase();
 async function dropMedia(m) {
   if (!m) return;
@@ -286,6 +288,14 @@ async function route(req, later) {
     return { token: `${exp}.${sign('admin.' + exp)}` };
   }
   if (root === 'whoami') return { role: await needContributor(req) };
+  if (root === 'fix' && M === 'POST') {
+    needAdmin(req);
+    const { id, fix } = await body(), s = db('questions');
+    const old = UUID.test(id || '') && await s.get(id, { type: 'json' });
+    if (!old) throw new Oops(404, 'This question was removed.');
+    await s.setJSON(id, { ...old, fix: cleanFix(fix) });
+    return { ok: true };
+  }
   if (root === 'unplay' && M === 'POST') {
     // After a test game: put these questions back in "Ready". Nothing is deleted.
     needAdmin(req);
@@ -334,7 +344,7 @@ async function route(req, later) {
       const role = await needContributor(req);
       const old = UUID.test(a) && await s.get(a, { type: 'json' });
       if (!old) throw new Oops(404, 'This question was removed from the game.');
-      if (M === 'GET') { const { status, playedAt, createdAt, ...q } = old; return { question: q }; }
+      if (M === 'GET') { const { status, playedAt, createdAt, fix, ...q } = old; return { question: q }; }
       const q = cleanQuestion({ ...(await body()), id: a });
       // A friend's change needs approving again, and cannot be put under another name.
       await s.setJSON(a, { ...old, ...q, ...(role === 'friend' ? { by: old.by, status: 'pending', edited: true } : {}) });
@@ -344,7 +354,7 @@ async function route(req, later) {
     if (M === 'GET') { needAdmin(req); return { questions: await allQuestions() }; }
     if (M === 'POST') {
       const role = await needContributor(req);
-      const q = cleanQuestion(await body());
+      const b = await body(), q = cleanQuestion(b);
       const old = await s.get(q.id, { type: 'json' });
       if (role === 'friend') {
         if (!q.by) throw new Oops(400, 'Sign in with your name first.');
@@ -352,7 +362,7 @@ async function route(req, later) {
         if (!old) await s.setJSON(q.id, { ...q, status: 'pending', createdAt: Date.now() }, { onlyIfNew: true });
         return { ok: true };
       }
-      await s.setJSON(q.id, { ...q, status: 'approved', createdAt: old?.createdAt || Date.now(), playedAt: old?.playedAt });
+      await s.setJSON(q.id, { ...q, status: 'approved', createdAt: old?.createdAt || Date.now(), playedAt: old?.playedAt, fix: cleanFix(b.fix) });
       if (old?.media && old.media.id !== q.media?.id) await dropMedia(old.media);
       return { ok: true };
     }

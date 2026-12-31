@@ -111,6 +111,15 @@ try {
   assert.equal((await call('POST', 'games', {}, A())).status, 400, 'played questions do not repeat');
   assert.equal((await call('POST', 'games', { replay: true }, A())).status, 200);
 
+  // the organiser's own marks
+  assert.equal((await call('POST', 'fix', { id: q1.id, fix: { note: 'x' } }, F())).status, 401);
+  assert.equal((await call('POST', 'fix', { id: q1.id, fix: { note: 'خطأ' } }, A())).status, 200);
+  const marked = async () => (await call('GET', 'questions', undefined, A())).data.questions.find((q) => q.id === q1.id);
+  const was = await marked(); assert.equal(was.fix.note, 'خطأ'); assert.equal(was.text, q1.text); assert.ok(was.playedAt);
+  assert.equal((await call('GET', `questions/${q1.id}`, undefined, F())).data.question.fix, undefined, 'friends do not see the note');
+  await call('POST', 'questions', was, A()); assert.equal((await marked()).fix.note, 'خطأ', 'approving keeps it');
+  await call('POST', 'questions', q1, A()); assert.equal((await marked()).fix, undefined, 'editing clears it');
+
   // undo a test game
   assert.equal((await call('POST', 'unplay', { ids: [q1.id] }, F())).status, 401);
   const before = (await call('GET', 'questions', undefined, A())).data.questions;
