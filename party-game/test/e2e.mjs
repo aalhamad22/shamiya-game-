@@ -82,8 +82,8 @@ try {
   await host.click('text=Start'); await host.waitForSelector('.media img');
   await phones[0].waitForSelector('.ans', { timeout: 15000 }); await host.waitForSelector('.tile'); await host.waitForTimeout(200);
   await shot(phones[0], 'phone-choice'); await shot(host, 'host-open');
-  assert.ok(!(await phones[0].textContent('body')).includes('رحلة'), 'question hidden on phone');
-  await phones[0].click('text=Yousef'); await phones[1].reload(); await phones[1].waitForSelector('.ans'); await phones[1].click('text=Yousef'); await phones[2].click('text=Bader');
+  assert.ok((await phones[0].textContent('.pq')).includes('رحلة'), 'question on phone'); assert.ok(await phones[0].$eval('.qpic', async (i) => { await i.decode(); return i.naturalWidth > 0; }), 'photo on phone'); assert.ok(await phones[0].evaluate(() => [...document.querySelectorAll('.ans')].at(-1).getBoundingClientRect().bottom <= innerHeight), 'all answers visible without scrolling');
+  await phones[0].click('text=Yousef'); await host.waitForSelector('.tile:has-text("Yousef") .picks >> text=Aziz'); await shot(host, 'host-picks'); await phones[1].reload(); await phones[1].waitForSelector('.ans'); await phones[1].click('text=Yousef'); await phones[2].click('text=Bader');
   await host.waitForSelector('text=Fastest'); await host.waitForTimeout(500); assert.ok(!(await host.textContent('body')).includes('Sara'), 'author hidden on screen'); await shot(host, 'host-reveal');
   await phones[0].waitForSelector('text=Correct!'); await phones[2].waitForSelector('text=Wrong'); await shot(phones[0], 'phone-result');
   await host.click('#go'); await host.waitForSelector('.board'); await host.waitForTimeout(400); await shot(host, 'host-board'); await host.click('#go');
@@ -92,7 +92,7 @@ try {
   for (const t of ['Istanbul', 'London', 'Tbilisi', 'Bali']) await phones[0].click(`.ans:has-text("${t}")`);
   for (const t of ['London', 'Istanbul', 'Tbilisi', 'Bali']) await phones[1].click(`.ans:has-text("${t}")`);
   await shot(phones[0], 'phone-sort'); await phones[0].click('text=Send my order'); await phones[1].click('text=Send my order');
-  await host.waitForSelector('text=2 of 3 answered'); await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
+  await host.waitForSelector('text=2 of 3 answered'); await host.click('text=Show the answer'); await host.waitForSelector('.sorted'); await host.waitForSelector('#pickrow >> text=Aziz 4/4'); await host.waitForTimeout(500); await shot(host, 'host-sort'); await phones[1].waitForSelector('text=Partly right'); await phones[2].waitForSelector('text=No answer');
   await host.click('#go'); await host.waitForSelector('.board'); await host.click('#go');
   // video opens answers by itself when it ends
   await host.waitForSelector('video'); await phones[0].waitForSelector('text=Look at the big screen'); await phones[0].waitForSelector('.ans', { timeout: 25000 }); await shot(host, 'host-video');

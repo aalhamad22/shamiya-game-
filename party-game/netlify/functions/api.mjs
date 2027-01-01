@@ -190,9 +190,12 @@ async function hostView(code, known) {
   if (state.phase === 'open') {
     const ans = await readAnswers(code, state.q, players);
     view.answered = ans.filter((x) => x.a).map((x) => x.p.n);
+    if (state.live) view.picks = ans.filter((x) => x.a).map((x) => ({ n: x.p.n, a: x.a.answer }));
   }
+  if (state.phase === 'reveal') view.picks = players.filter((p) => !p.out && state.last?.[p.pid]?.pick !== undefined).map((p) => ({ n: p.n, a: state.last[p.pid].pick, share: state.last[p.pid].share }));
   return view;
 }
+const isPhoto = (m) => m?.kind === 'image';
 function phoneView(state, players, pid) {
   const me = players.find((p) => p.pid === pid);
   if (!me || me.out) return { now: Date.now(), phase: 'gone' };
@@ -202,8 +205,9 @@ function phoneView(state, players, pid) {
     now: Date.now(), phase: state.phase, q: state.q, total: state.total, name: me.name,
     score: mine.score, rank: mine.rank, of: rows.length,
   };
-  // The question text itself is never sent to phones, only the answers to pick from.
-  if (state.phase === 'open') Object.assign(v, { openAt: state.openAt, pad: state.pad });
+  // Phones get the question and the choices, never which one is right. `photo` is a question number to load a photo for.
+  if (state.phase === 'open') Object.assign(v, { openAt: state.openAt, pad: state.pad, photo: isPhoto(state.media?.[state.q]) ? state.q : undefined });
+  else if (isPhoto(state.media?.[state.q + 1])) v.photo = state.q + 1; // fetch ahead, so it is there on time
   if (['reveal', 'board'].includes(state.phase)) v.result = state.last?.[pid] || null;
   return v;
 }
@@ -219,7 +223,7 @@ async function act(code, b, later) {
   if (b.q !== state.q || b.phase !== state.phase) return { state, players };
   let q = null;
   const save = async () => { await g.setJSON(`${code}/state`, state); return { state, players, q }; };
-  const open = () => Object.assign(state, { phase: 'open', openAt: Date.now() + LEAD, pad: { type: q.type, options: q.options, seconds: q.seconds } });
+  const open = () => Object.assign(state, { phase: 'open', openAt: Date.now() + LEAD, pad: { type: q.type, text: q.text, options: q.options, seconds: q.seconds } });
   // The question and its answers appear together. Only a video plays first.
   const show = async (i) => {
     q = await g.get(`${code}/q/${i}`, { type: 'json' });
@@ -254,7 +258,7 @@ async function act(code, b, later) {
       if (!a) { state.streaks[p.pid] = 0; state.last[p.pid] = { points: 0, share: 0, none: true }; continue; }
       const r = withStreak(score(q, a.answer, a.elapsed), state.streaks[p.pid] || 0);
       state.streaks[p.pid] = r.streak;
-      state.last[p.pid] = r;
+      state.last[p.pid] = { ...r, pick: a.answer };
       state.scores[p.pid] = (state.scores[p.pid] || 0) + r.points;
       if (q.type !== 'sort') state.tally[a.answer]++;
       if (r.share === 1) right.push({ name: p.name, points: r.points, ms: a.elapsed });
@@ -387,7 +391,7 @@ async function route(req, later) {
     while (await g.get(`${code}/state`));
     await Promise.all(qs.map((q, i) => g.setJSON(`${code}/q/${i}`, deal(q))));
     await g.setJSON(`${code}/players`, []);
-    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {}, media: qs.map((q) => q.media) });
+    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {}, live: o.live !== false, media: qs.map((q) => q.media) });
     return { code, media: qs.map((q) => q.media).filter(Boolean) };
   }
 
@@ -413,6 +417,14 @@ async function route(req, later) {
     if (b === 'me' && M === 'GET') {
       const { state, players } = await loadGame(a);
       return phoneView(state, players, url.searchParams.get('pid'));
+    }
+    if (b === 'photo' && M === 'GET') {
+      const { state, players } = await loadGame(a);
+      const pid = url.searchParams.get('pid'), n = +url.searchParams.get('q'), m = state.media?.[n];
+      if (!players.some((p) => p.pid === pid && !p.out) || !(n <= state.q + 1) || !isPhoto(m)) throw new Oops(404, 'No photo.');
+      const parts = await Promise.all(Array.from({ length: m.chunks }, (_, i) => db('media').get(`${m.id}/${i}`, { type: 'arrayBuffer' })));
+      if (parts.some((p) => !p)) throw new Oops(404, 'No photo.');
+      return new Response(new Blob(parts), { headers: { 'content-type': m.mime, 'cache-control': 'private, max-age=86400' } });
     }
     if (b === 'answer' && M === 'POST') {
       const at = Date.now();

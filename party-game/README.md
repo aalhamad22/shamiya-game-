@@ -1,6 +1,6 @@
 # Shamiya Game
 
-A party quiz about your friends. The question, photo or video is on the big screen; everyone answers on their phone.
+A party quiz about your friends. The question, photo or video is on the big screen; everyone answers on their phone, which shows the question and choices too.
 
 | Page | Who | What |
 | --- | --- | --- |

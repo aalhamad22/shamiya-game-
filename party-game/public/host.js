@@ -13,14 +13,15 @@ function frame(stage, ...controls) {
 }
 function setup(msg = '') {
   clearTimeout(timer);
-  const count = el('input', { id: 'n', type: 'number', min: 1, max: 100, value: 10 }), mix = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px' }), re = el('input', { type: 'checkbox', style: 'width:24px;min-height:24px' });
+  const count = el('input', { id: 'n', type: 'number', min: 1, max: 100, value: 10 }), mix = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px' }), live = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px;flex:none' }), re = el('input', { type: 'checkbox', style: 'width:24px;min-height:24px' });
   const err = el('p.err', { role: 'alert' }, msg), go = el('button', {}, 'Create game');
   frame(el('form', { style: 'margin:auto;display:grid;gap:18px;width:min(100%,420px);font-size:1rem', async onsubmit(e) {
     e.preventDefault(); go.disabled = true; err.textContent = '';
-    try { const g = await api('POST', 'games', { count: +count.value, shuffle: mix.checked, replay: re.checked }); code = g.code; store.set('hostCode', code); preload(g.media); poll(); }
+    try { const g = await api('POST', 'games', { count: +count.value, shuffle: mix.checked, replay: re.checked, live: live.checked }); code = g.code; store.set('hostCode', code); preload(g.media); poll(); }
     catch (x) { if (x.status === 401) return signIn(); err.textContent = x.message; go.disabled = false; }
   } }, el('h1.huge', {}, 'New game'), el('div', {}, el('label', { htmlFor: 'n' }, 'How many questions'), count),
-  el('label.row', {}, mix, 'Mix the order'), el('label.row', {}, re, 'Include questions already played'), err, go), el('a.btn.plain', { href: '/admin' }, 'Back end'));
+  el('label.row', {}, mix, 'Mix the order'), el('label.row', {}, re, 'Include questions already played'),
+  el('label', { style: 'display:flex;gap:10px;align-items:center' }, live, 'Show who chose what while others are still answering'), err, go), el('a.btn.plain', { href: '/admin' }, 'Back end'));
 }
 const signIn = () => { store.set('admin', null); location.replace('/admin?to=host'); };
 // Fetch photos and videos in the lobby so nothing loads mid-game.
@@ -69,7 +70,20 @@ function media(play) {
   return box;
 }
 const title = () => say(v.question.text.length > 90 ? 'h1.qtext.long' : 'h1.qtext', v.question.text);
-const tile = (o, i, extra = '', ...more) => el(`div.tile.c${i}${extra}`, {}, shape(i), say('span.txt', o), ...more);
+const tile = (o, i, extra = '', ...more) => el(`div.tile.c${i}${extra}`, {}, shape(i), say('span.txt', o), ...more, el('div.picks', { id: 'pick' + i }));
+// Photo or video beside the answers, so both stay big however many names appear.
+const beside = (pic, tiles) => (pic ? el('div.split', {}, pic, tiles) : tiles);
+// Names sit on the answer each person chose. Sort questions have no single choice, so their names go in one row.
+function paintPicks() {
+  $('.stage').classList.toggle('crowd', v.players.length > 12); $('.stage').classList.toggle('after', v.phase === 'reveal');
+  const sort = v.question.type === 'sort', name = (n) => v.players.find((p) => p.n === n)?.name, row = $('#pickrow');
+  const fill = (box, list) => { const k = list.join('\n'); if (box && box.dataset.k !== k) { box.dataset.k = k; box.replaceChildren(...list.map((t) => el('span', { dir: 'auto' }, t))); } };
+  if (v.picks && !sort) { v.question.options.forEach((_, i) => fill($('#pick' + i), v.picks.filter((p) => p.a === i).map((p) => name(p.n)).filter(Boolean))); fill(row, []); }
+  else {
+    const total = v.question.options.length;
+    fill(row, v.phase === 'reveal' ? (v.picks || []).filter((p) => name(p.n)).sort((a, b) => b.share - a.share).map((p) => `${name(p.n)} ${Math.round(p.share * total)}/${total}`) : (v.answered || []).map(name).filter(Boolean));
+  }
+}
 const heading = (right) => el('div.status', {}, el('span', {}, `Question ${v.q + 1} of ${v.total}`), right);
 
 function draw() {
@@ -97,6 +111,7 @@ function show() {
   if (!m) start();
 }
 function answered() {
+  paintPicks();
   const n = v.answered?.length || 0, s = $('#ans'); if (s) s.textContent = `${n} of ${v.players.length} answered`;
   if (n && n >= v.players.length) act('reveal');
 }
@@ -110,7 +125,7 @@ function open() {
   (function tick() {
     const t = now();
     // Question, photo and answers all appear together, at the same moment as on the phones.
-    if (t >= at && !live) { live = true; body.replaceChildren(heading(clock), title(), ...(pic ? [pic] : []), tiles); }
+    if (t >= at && !live) { live = true; body.replaceChildren(heading(clock), title(), beside(pic, tiles), el('div.picks', { id: 'pickrow' })); paintPicks(); }
     if (live) clock.textContent = Math.max(0, Math.ceil((end - t) / 1000));
     if (t > end + 1200) { if (v.q === isQ && v.phase === 'open') act('reveal'); return; }
     raf = requestAnimationFrame(tick);
@@ -124,7 +139,8 @@ function reveal() {
     ? el(`div.tiles.sorted${pic ? '' : '.solo'}`, {}, q.correct.map((i, n) => el(`div.tile.c${i}`, {}, el('strong', {}, String(n + 1)), say('span.txt', q.options[i]))))
     : el(`div.tiles${pic ? '' : '.solo'}`, {}, q.options.map((o, i) => tile(o, i, i === q.correct ? '.pop' : '.dim', i === q.correct && el('span', {}, '✓'), el('span', {}, String(v.tally[i])))));
   const line = w.length ? el('p', { style: 'font-size:1.2em;font-weight:700' }, 'Fastest: ', w.slice(0, 3).flatMap((x, i) => [i ? ', ' : '', say('bdi', x.name), ` ${(x.ms / 1000).toFixed(1)}s`])) : el('p', { style: 'font-size:1.2em;font-weight:700' }, q.type === 'sort' ? 'Nobody got the full order' : 'Nobody got it');
-  frame(el('div', { style: 'display:contents' }, heading(), title(), pic, tiles, q.story && say('p.story.pop', q.story), line), btn(v.q + 1 === v.total ? 'Final result' : 'Scores', 'next'));
+  frame(el('div', { style: 'display:contents' }, heading(), title(), beside(pic, tiles), el('div.picks', { id: 'pickrow' }), q.story && say('p.story.pop', q.story), line), btn(v.q + 1 === v.total ? 'Final result' : 'Scores', 'next'));
+  paintPicks();
 }
 function board() {
   const end = v.phase === 'end', n = v.players.length;

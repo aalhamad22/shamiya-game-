@@ -2,6 +2,11 @@ import { $, el, say, api, store, uuid, shape } from './common.js';
 const app = $('#app');
 const url = new URLSearchParams(location.search);
 let code = (url.get('c') || '').toUpperCase(), pid = store.get('pid'), drawn = '', off = 0, bestRtt = 1e9, view = null, sent = {}, timer, raf, order = [], misses = 0;
+const photos = {};
+// Load a question's photo once, ahead of time when we can.
+function photo(q) {
+  return (photos[q + code] ||= el('img.qpic', { alt: '', src: `/api/games/${code}/photo?pid=${pid}&q=${q}`, onerror() { this.remove(); delete photos[q + code]; } }));
+}
 if (!pid) store.set('pid', pid = uuid());
 const now = () => Date.now() + off;
 const mid = (...kids) => el('main.mid', {}, ...kids);
@@ -31,6 +36,7 @@ async function poll() {
     // Keep the clock reading from the quickest reply: it is the most accurate.
     if (t1 - t0 <= bestRtt) { bestRtt = t1 - t0; off = v.now - (t0 + t1) / 2; } else bestRtt += 20;
     misses = 0; view = v;
+    if (v.photo !== undefined) photo(v.photo);
     if (v.phase === 'gone') return join(drawn ? 'You are not in this game. Join again to play.' : '');
     draw();
     if (v.phase === 'end') return;
@@ -68,7 +74,7 @@ function result() {
 const waiting = () => page(bar(), mid(el('h1.huge.pop', {}, 'Answer in'), el('p.lead', {}, 'Waiting for the others.')));
 function open() {
   if (sent[view.q]) return waiting();
-  const q = view.q, { type, options, seconds } = view.pad, at = view.openAt, end = at + seconds * 1000;
+  const q = view.q, { type, text, options, seconds } = view.pad, pic = view.photo === q && photo(q), at = view.openAt, end = at + seconds * 1000;
   order = [];
   const num = el('p.huge'), wrap = mid(el('p.lead', {}, 'Get ready'), num);
   page(bar(), wrap);
@@ -107,7 +113,7 @@ function open() {
       if (send) send.disabled = order.length !== options.length;
     }
     paint();
-    app.replaceChildren(el('div.phone', {}, el('div.sadu'), bar(), el('main', {}, el('div.timer', {}, fill), type === 'sort' && el('p.lead', {}, 'Tap them in order, first to last. Tap again to undo.'), box, err, send)));
+    app.replaceChildren(el('div.phone', {}, !pic && el('div.sadu'), bar(), el(pic ? 'main.withpic' : 'main', {}, el('div.timer', {}, fill), text && say(text.length > 90 ? 'h1.pq.long' : 'h1.pq', text), pic, type === 'sort' && el('p.lead', {}, 'Tap them in order, first to last. Tap again to undo.'), box, err, send)));
   }
 }
 if (/^[A-Z]{4}$/.test(code)) { page(mid(el('p.lead', {}, 'Joining…'))); poll(); } else join();
