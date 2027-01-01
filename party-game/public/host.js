@@ -13,7 +13,7 @@ function frame(stage, ...controls) {
 }
 function setup(msg = '') {
   clearTimeout(timer);
-  const count = el('input', { id: 'n', type: 'number', min: 1, max: 100, value: 10 }), mix = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px' }), live = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px;flex:none' }), re = el('input', { type: 'checkbox', style: 'width:24px;min-height:24px' });
+  const count = el('input', { id: 'n', type: 'number', min: 1, max: 100, value: 10 }), mix = el('input', { type: 'checkbox', checked: true, style: 'width:24px;min-height:24px' }), live = el('input', { type: 'checkbox', style: 'width:24px;min-height:24px;flex:none' }), re = el('input', { type: 'checkbox', style: 'width:24px;min-height:24px' });
   const err = el('p.err', { role: 'alert' }, msg), go = el('button', {}, 'Create game');
   frame(el('form', { style: 'margin:auto;display:grid;gap:18px;width:min(100%,420px);font-size:1rem', async onsubmit(e) {
     e.preventDefault(); go.disabled = true; err.textContent = '';
@@ -81,7 +81,7 @@ function paintPicks() {
   if (v.picks && !sort) { v.question.options.forEach((_, i) => fill($('#pick' + i), v.picks.filter((p) => p.a === i).map((p) => name(p.n)).filter(Boolean))); fill(row, []); }
   else {
     const total = v.question.options.length;
-    fill(row, v.phase === 'reveal' ? (v.picks || []).filter((p) => name(p.n)).sort((a, b) => b.share - a.share).map((p) => `${name(p.n)} ${Math.round(p.share * total)}/${total}`) : (v.answered || []).map(name).filter(Boolean));
+    fill(row, v.phase === 'reveal' ? (v.picks || []).filter((p) => name(p.n)).sort((a, b) => b.share - a.share).map((p) => `${name(p.n)} ${Math.round(p.share * total)}/${total}`) : (v.picks || []).map((p) => name(p.n)).filter(Boolean)); // nothing shows before the answer unless picks are live
   }
 }
 const heading = (right) => el('div.status', {}, el('span', {}, `Question ${v.q + 1} of ${v.total}`), right);

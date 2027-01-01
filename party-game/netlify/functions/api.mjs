@@ -391,7 +391,7 @@ async function route(req, later) {
     while (await g.get(`${code}/state`));
     await Promise.all(qs.map((q, i) => g.setJSON(`${code}/q/${i}`, deal(q))));
     await g.setJSON(`${code}/players`, []);
-    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {}, live: o.live !== false, media: qs.map((q) => q.media) });
+    await g.setJSON(`${code}/state`, { phase: 'lobby', q: -1, total: qs.length, openAt: 0, scores: {}, live: o.live === true, media: qs.map((q) => q.media) });
     return { code, media: qs.map((q) => q.media).filter(Boolean) };
   }
 

@@ -71,7 +71,7 @@ try {
 
   // game, in the order added
   const host = watch(await desk.newPage(), 'host'); await host.goto(s.url + '/host');
-  await host.uncheck('input[type=checkbox] >> nth=0'); await host.click('text=Create game'); await host.waitForSelector('.code');
+  await host.uncheck('input[type=checkbox] >> nth=0'); await host.check('label:has-text("Show who chose what") input'); await host.click('text=Create game'); await host.waitForSelector('.code');
   const code = await host.textContent('.code');
   const phones = [];
   for (const n of ['Aziz', 'نورة', 'Hamad']) {

@@ -55,7 +55,7 @@ try {
   await call('POST', 'questions', { id: id(), type: 'tf', text: 'TF', correct: 1, seconds: 5 }, A());
 
   // join: 20 phones at once
-  const g = (await call('POST', 'games', { shuffle: false, count: 10 }, A())).data;
+  const g = (await call('POST', 'games', { shuffle: false, count: 10, live: true }, A())).data;
   assert.equal(g.media.length, 1);
   const P = Array.from({ length: 20 }, (_, i) => ({ pid: id(), name: 'P' + i }));
   const js = await Promise.all(P.map((p) => call('POST', `games/${g.code}/join`, p)));
@@ -113,7 +113,14 @@ try {
   assert.equal((await me(P[7])).result.share, 1);
   h = await act('next'); assert.equal(h.phase, 'end'); assert.equal(h.players.length, 19);
   assert.equal((await call('POST', 'games', {}, A())).status, 400, 'played questions do not repeat');
-  assert.equal((await call('POST', 'games', { replay: true }, A())).status, 200);
+  // normally nobody sees the picks until the answer is out
+  const g2 = (await call('POST', 'games', { replay: true }, A())).data, who = id();
+  await call('POST', `games/${g2.code}/join`, { pid: who, name: 'Solo' });
+  const act2 = (action, x) => call('POST', `games/${g2.code}/act`, { action, q: x.q, phase: x.phase }, A());
+  const o2 = (await act2('next', { q: -1, phase: 'lobby' })).data; await wait(1550);
+  assert.equal((await call('POST', `games/${g2.code}/answer`, { pid: who, q: 0, answer: o2.question.type === 'sort' ? [0, 1, 2, 3] : 0 })).status, 200);
+  const h2 = (await call('GET', `games/${g2.code}/host`, undefined, A())).data; assert.equal(h2.answered.length, 1); assert.equal(h2.picks, undefined);
+  assert.equal((await act2('reveal', h2)).data.picks.length, 1);
 
   // the organiser's own marks
   assert.equal((await call('POST', 'fix', { id: q1.id, fix: { note: 'x' } }, F())).status, 401);
